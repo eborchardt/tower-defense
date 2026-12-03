@@ -1,0 +1,67 @@
+# Deploy the game to GitHub Pages, gated on TeamCity.
+#
+# TeamCity builds and tests every push and reports a commit status to GitHub.
+# This workflow deploys only when:
+#   - the status is TeamCity's pipeline check (all jobs, not a single job),
+#   - its state is success,
+#   - the commit is on main and is still main's tip.
+# It rebuilds dist from that exact commit (the build is deterministic) and
+# publishes it with GitHub's Pages actions, so no deploy key or token is stored anywhere.
+name: Deploy to GitHub Pages
+
+on:
+  status:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: >-
+      github.event.state == 'success' &&
+      github.event.context == 'Tower Defense (Eric Borchardt)' &&
+      contains(github.event.branches.*.name, 'main')
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Check the commit is still main's tip
+        id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.sha }}
+        run: |
+          tip="$(gh api "repos/${GITHUB_REPOSITORY}/commits/main" --jq .sha)"
+          if [ "$tip" = "$SHA" ]; then
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Skipping: $SHA passed TeamCity but main is now at $tip."
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.gate.outputs.deploy == 'true'
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.sha }}
+      - if: steps.gate.outputs.deploy == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - if: steps.gate.outputs.deploy == 'true'
+        run: npm ci && npm run build
+      - if: steps.gate.outputs.deploy == 'true'
+        uses: actions/configure-pages@v5
+      - if: steps.gate.outputs.deploy == 'true'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+      - if: steps.gate.outputs.deploy == 'true'
+        id: deployment
+        uses: actions/deploy-pages@v4
