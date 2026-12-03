@@ -35,7 +35,11 @@ export const ENEMY_STATS: Record<EnemyType, EnemyStats> = {
 };
 
 export type TowerType = 'pulse';
-export type TargetingMode = 'first';
+export type TargetingMode = 'first' | 'last' | 'strongest' | 'closest';
+/** Cycle order for T. */
+export const TARGETING_MODES: readonly TargetingMode[] = ['first', 'last', 'strongest', 'closest'];
+/** Share of total spent on a tower returned when selling. */
+export const SELL_REFUND = 0.7;
 
 export interface TowerStats {
   cost: number;
@@ -102,6 +106,8 @@ export interface TowerSnapshot {
   tier: number;
   targeting: TargetingMode;
   range: number;
+  /** Credits returned if sold now. */
+  sellValue: number;
 }
 
 export interface Snapshot {
@@ -140,6 +146,11 @@ export interface Run {
   startWave(): CommandResult;
   /** Build a tower on an empty pad for its cost in credits. */
   build(padIndex: number, tower: TowerType): CommandResult;
+  setTargeting(towerId: number, mode: TargetingMode): CommandResult;
+  /** Advance to the next mode in TARGETING_MODES (T). */
+  cycleTargeting(towerId: number): CommandResult;
+  /** Sell for SELL_REFUND of total spent (floored); frees the pad. Works mid-wave. */
+  sell(towerId: number): CommandResult;
 }
 
 interface Tower {
@@ -150,6 +161,8 @@ interface Tower {
   y: number;
   tier: number;
   targeting: TargetingMode;
+  /** Total credits spent on this tower (build + upgrades). */
+  spent: number;
   /** Step index at which it may fire next. */
   readyAt: number;
 }
@@ -193,6 +206,25 @@ export function createRun(map: MapData, seed: number): Run {
     status: 'playing' as RunStatus,
   };
 
+  /** Does candidate c beat current target b under tower t's targeting mode? */
+  function better(t: Tower, c: Located, b: Located): boolean {
+    const first = c.enemy.progress > b.enemy.progress;
+    switch (t.targeting) {
+      case 'first': return first;
+      case 'last': return c.enemy.progress < b.enemy.progress;
+      case 'strongest':
+        return c.enemy.health !== b.enemy.health ? c.enemy.health > b.enemy.health : first;
+      case 'closest': {
+        const dc = Math.hypot(c.x - t.x, c.y - t.y), db = Math.hypot(b.x - t.x, b.y - t.y);
+        return dc !== db ? dc < db : first;
+      }
+    }
+  }
+
+  function findTower(id: number): Tower | undefined {
+    return towers.find((t) => t.id === id);
+  }
+
   function fireTowers(events: SimEvent[]) {
     if (!towers.length || !enemies.length) return;
     grid.clear();
@@ -206,7 +238,7 @@ export function createRun(map: MapData, seed: number): Run {
       let target: Located | undefined;
       for (const c of grid.query(t.x, t.y, stats.range)) {
         if (c.enemy.health <= 0) continue;
-        if (!target || c.enemy.progress > target.enemy.progress) target = c; // First
+        if (!target || better(t, c, target)) target = c;
       }
       if (!target) continue;
       t.readyAt = stepCount + Math.round(STEP_HZ / stats.fireRate);
@@ -251,9 +283,30 @@ export function createRun(map: MapData, seed: number): Run {
       const stats = TOWER_STATS[type];
       if (state.credits < stats.cost) return { ok: false, reason: 'not-enough-credits' };
       state.credits -= stats.cost;
-      const t: Tower = { id: nextTowerId++, type, padIndex, x: pad.x, y: pad.y, tier: 1, targeting: 'first', readyAt: stepCount };
+      const t: Tower = { id: nextTowerId++, type, padIndex, x: pad.x, y: pad.y, tier: 1, targeting: 'first', spent: stats.cost, readyAt: stepCount };
       towers.push(t);
       padTower[padIndex] = t.id;
+      return { ok: true };
+    },
+    setTargeting(towerId, mode) {
+      const t = findTower(towerId);
+      if (!t) return { ok: false, reason: 'no-such-tower' };
+      t.targeting = mode;
+      return { ok: true };
+    },
+    cycleTargeting(towerId) {
+      const t = findTower(towerId);
+      if (!t) return { ok: false, reason: 'no-such-tower' };
+      t.targeting = TARGETING_MODES[(TARGETING_MODES.indexOf(t.targeting) + 1) % TARGETING_MODES.length];
+      return { ok: true };
+    },
+    sell(towerId) {
+      if (state.status !== 'playing') return { ok: false, reason: 'run-over' };
+      const t = findTower(towerId);
+      if (!t) return { ok: false, reason: 'no-such-tower' };
+      towers.splice(towers.indexOf(t), 1);
+      padTower[t.padIndex] = null;
+      state.credits += Math.floor(t.spent * SELL_REFUND);
       return { ok: true };
     },
     step() {
@@ -295,6 +348,7 @@ export function createRun(map: MapData, seed: number): Run {
         towers: towers.map((t) => ({
           id: t.id, type: t.type, padIndex: t.padIndex, x: t.x, y: t.y,
           tier: t.tier, targeting: t.targeting, range: TOWER_STATS[t.type].range,
+          sellValue: Math.floor(t.spent * SELL_REFUND),
         })),
         enemies: enemies.map((e) => {
           const pt = path.pointAt(e.progress);
