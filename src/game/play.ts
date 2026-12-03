@@ -13,14 +13,15 @@ import { TOWER_COLORS } from './render';
 import { drawSummary, overSummary, summaryExpired, type WaveSummary } from './summary';
 import { createGuide } from './guide';
 import { buildTooltip, drawButtonTooltip, drawTooltip, towerTooltip } from './tooltip';
-import { TOP_BAR_TEXT, topBarButtons, type TopBarButtonId } from './topBar';
+import { TOP_BAR_TEXT, topBarButtonLook, topBarButtons, type TopBarButtonId } from './topBar';
+import { inRect } from './rect';
+import type { MuteControl } from './volume';
 import { TOUCH_MARGIN } from './touch';
 import { column, clickButtons, drawBackdrop, drawButtons, drawTitle, isKey, SCREEN, type Button } from './ui';
 
 export interface PlayHandlers {
   fx: () => FxOptions;
-  muted: () => boolean;
-  toggleMute: () => void;
+  mute: MuteControl;
   /** The settings screen as an overlay; `close` is called on Back or Esc. */
   settings: (close: () => void) => Scene;
   onEnd: (run: Run) => void;
@@ -45,9 +46,13 @@ export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
   const menuTower = (snap: Snapshot): TowerSnapshot | null =>
     (towerMenu && snap.towers.find((t) => t.id === towerMenu!.towerId)) ?? null;
   let selectedId: number | null = null;
-  let hover: Point | null = null;
-  /** True while `hover` is a finger held down, which gets touch reach on menu options. */
-  let hoverTouch = false;
+  /** The mouse position, or the point a finger is held at (the press highlight shows there). */
+  let pointer: Point | null = null;
+  /** True while `pointer` is a finger held down, which gets touch reach on menu options. */
+  let pressing = false;
+  /** True once the held finger became a Long press: only then do its tooltips show. */
+  let longPressed = false;
+  const showTooltips = () => !pressing || longPressed;
   let paused = false;
   /** The Tower guide overlay; while open the run doesn't step. Closing it leaves `paused` as it was. */
   let guideOpen = false;
@@ -58,12 +63,10 @@ export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
   const barButtons = topBarButtons();
   const barAction: Record<TopBarButtonId, () => void> = {
     pause: () => (paused = true),
-    mute: () => h.toggleMute(),
+    mute: () => h.mute.toggle(),
     settings: () => (settingsOpen = true),
   };
-  const barTitle = (id: TopBarButtonId) =>
-    id === 'pause' ? 'Pause (P)' : id === 'settings' ? 'Settings' : h.muted() ? 'Unmute (M)' : 'Mute (M)';
-  const barButtonAt = (p: Point) => barButtons.find((b) => p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h);
+  const barButtonAt = (p: Point) => barButtons.find((b) => inRect(b, p));
   /** The latest cleared wave's summary, while it is on screen. */
   let summary: WaveSummary | null = null;
   let speed: Speed = 1;
@@ -72,8 +75,7 @@ export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
   /** Start the next wave or make an early call (Space or the HUD button). */
   const startWave = () => audio.play(run.startWave().ok ? 'waveStart' : 'error');
   const waveButton: Button = { label: 'Start wave (Space)', x: 16, y: SCREEN.height - 56, w: 230, h: 40, onClick: startWave };
-  const speedRect = TOP_BAR_TEXT.speed;
-  const overSpeed = (p: Point) => p.x >= speedRect.x && p.x <= speedRect.x + speedRect.w && p.y >= speedRect.y && p.y <= speedRect.y + speedRect.h;
+  const overSpeed = (p: Point) => inRect(TOP_BAR_TEXT.speed, p);
   const fullscreen = h.fullscreen;
   const pauseButtons = column(
     [
@@ -158,7 +160,8 @@ export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
           tryBuild(buildMenu.padIndex, option);
           return;
         }
-        buildMenu = null;
+        buildMenu = null; // a click off the options only closes the menu
+        return;
       }
       if (towerMenu) {
         const t = menuTower(run.snapshot());
@@ -168,7 +171,8 @@ export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
           else audio.play('error');
           return;
         }
-        towerMenu = null;
+        towerMenu = null; // a click off the options only closes the menu
+        return;
       }
       // Top-bar buttons come after the open menus, so a menu option wins a click over them.
       const bar = barButtonAt(p);
@@ -193,14 +197,16 @@ export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
       }
     },
     move: (p, touch) => {
-      hover = p;
-      hoverTouch = !!touch && !!p;
+      pointer = p;
+      pressing = !!touch && !!p;
+      if (!pressing) longPressed = false;
       guide.move(p);
       settings.move?.(p, touch);
     },
     longPress: (p) => {
-      hover = p;
-      hoverTouch = true;
+      pointer = p;
+      pressing = true;
+      longPressed = true;
     },
     pause: () => {
       if (!ended) paused = true;
@@ -212,12 +218,12 @@ export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
       else selectedId = null;
     },
     key(e) {
-      if (settingsOpen) {
-        settings.key?.(e);
+      if (isKey(e, 'm')) {
+        h.mute.toggle();
         return;
       }
-      if (isKey(e, 'm')) {
-        h.toggleMute();
+      if (settingsOpen) {
+        settings.key?.(e);
         return;
       }
       if (guideOpen) {
@@ -283,7 +289,7 @@ export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
       ctx.restore();
       const sel = selected();
       if (selectedId !== null && !sel) selectedId = null;
-      const hoverPad = hover && padAt(hover);
+      const hoverPad = pointer && padAt(pointer);
       const hovered = hoverPad && run.snapshot().towers.find((t) => t.id === hoverPad.towerId);
       if (hovered && hovered.id !== sel?.id) drawRange(ctx, hovered);
       if (sel) {
@@ -291,12 +297,12 @@ export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
         drawTowerPanel(ctx, run, sel);
       }
       drawTopBar(ctx, run, speed, !h.touch);
-      const overBar = !buildMenu && !towerMenu && !paused && !guideOpen && !settingsOpen && hover ? barButtonAt(hover) : undefined;
-      for (const b of barButtons) drawIconButton(ctx, b, b.id === 'mute' && h.muted() ? 'muted' : b.id, b === overBar);
+      const overBar = !buildMenu && !towerMenu && !paused && !guideOpen && !settingsOpen && pointer ? barButtonAt(pointer) : undefined;
+      for (const b of barButtons) drawIconButton(ctx, b, topBarButtonLook(b.id, h.mute.muted()).icon, b === overBar);
       const snap = run.snapshot();
       if (snap.canStartWave) {
         waveButton.label = snap.wave === 0 ? 'Start wave (Space)' : 'Next wave (Space)';
-        drawButtons(ctx, [waveButton], hover);
+        drawButtons(ctx, [waveButton], pointer);
       }
       const now = performance.now();
       if (summary && (snap.status !== 'playing' || summaryExpired(summary, now))) summary = null;
@@ -306,23 +312,23 @@ export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
       if (!shownTower) towerMenu = null;
       if (towerMenu && shownTower) {
         const menu = towerOptions(towerMenu, shownTower, snap.credits);
-        drawTowerMenu(ctx, towerMenu, menu, hover);
-        const o = !paused && hover && towerOptionAt(menu, hover, hoverTouch ? TOUCH_MARGIN : 0);
+        drawTowerMenu(ctx, towerMenu, menu, pointer);
+        const o = !paused && showTooltips() && pointer && towerOptionAt(menu, pointer, pressing ? TOUCH_MARGIN : 0);
         if (o) drawTooltip(ctx, towerMenu, menu.layout, towerTooltip(o, shownTower, snap.credits));
       }
       if (buildMenu) {
         const menu = buildOptions(buildMenu);
-        drawBuildMenu(ctx, buildMenu, menu, snap.credits, picked, hover);
-        const type = !paused && hover && buildOptionAt(menu, hover, hoverTouch ? TOUCH_MARGIN : 0);
+        drawBuildMenu(ctx, buildMenu, menu, snap.credits, picked, pointer);
+        const type = !paused && showTooltips() && pointer && buildOptionAt(menu, pointer, pressing ? TOUCH_MARGIN : 0);
         if (type) drawTooltip(ctx, buildMenu, menu.layout, buildTooltip(type, snap.credits));
       }
-      if (overBar) drawButtonTooltip(ctx, overBar, barTitle(overBar.id));
+      if (overBar && showTooltips()) drawButtonTooltip(ctx, overBar, topBarButtonLook(overBar.id, h.mute.muted()).title);
       if (settingsOpen) settings.render(ctx);
       else if (guideOpen) guide.render(ctx);
       else if (paused) {
         drawBackdrop(ctx, true);
         drawTitle(ctx, 'Paused', 240);
-        drawButtons(ctx, pauseButtons, hover);
+        drawButtons(ctx, pauseButtons, pointer);
       }
     },
   };

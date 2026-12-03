@@ -11,3 +11,9 @@ export function effectiveVolumes(s: Settings): Volumes {
 
 /** The same settings with mute flipped; the volumes are untouched. */
 export const toggleMute = (s: Settings): Settings => ({ ...s, muted: !s.muted });
+
+/** What a screen with a mute button needs: the live mute state and a way to flip it. */
+export interface MuteControl {
+  muted(): boolean;
+  toggle(): void;
+}

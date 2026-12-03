@@ -2,10 +2,12 @@
 import type { MapData, Run } from '../sim';
 import type { Point, Scene } from './scenes';
 import type { BestStars, Settings } from './save';
-import { column, clickButtons, drawBackdrop, drawButtons, drawTitle, hit, isKey, SCREEN, starText } from './ui';
+import { column, clickButtons, drawBackdrop, drawButtons, drawTitle, isKey, SCREEN, starText } from './ui';
 import { drawIconButton } from './render';
 import { drawButtonTooltip } from './tooltip';
-import { topBarButtons } from './topBar';
+import { topBarButtonLook, topBarButtons } from './topBar';
+import { inRect } from './rect';
+import type { MuteControl } from './volume';
 import type { Button } from './ui';
 
 /** A static screen: a backdrop, some text, and buttons; Esc triggers onBack if given. */
@@ -25,7 +27,7 @@ function menuScene(draw: (ctx: CanvasRenderingContext2D) => void, buttons: () =>
   };
 }
 
-export function mainMenu(nav: { play: () => void; guide: () => void; settings: () => void; muted: () => boolean; toggleMute: () => void }): Scene {
+export function mainMenu(nav: { play: () => void; guide: () => void; settings: () => void; mute: MuteControl }): Scene {
   const buttons = column(
     [
       { label: 'Play', onClick: nav.play },
@@ -39,22 +41,23 @@ export function mainMenu(nav: { play: () => void; guide: () => void; settings: (
   const corner = { ...mute, x: SCREEN.width - 8 - mute.w, y: 8 };
   const inner = menuScene((ctx) => drawTitle(ctx, 'Tower Defense', 220, 64, '#a78bfa'), () => buttons);
   let hover: Point | null = null;
-  const over = () => !!hover && hit({ ...corner, label: '', onClick: nav.toggleMute }, hover);
+  const over = () => !!hover && inRect(corner, hover);
   return {
     render(ctx) {
       inner.render(ctx);
-      drawIconButton(ctx, corner, nav.muted() ? 'muted' : 'mute', over());
-      if (over()) drawButtonTooltip(ctx, corner, nav.muted() ? 'Unmute (M)' : 'Mute (M)');
+      const look = topBarButtonLook('mute', nav.mute.muted());
+      drawIconButton(ctx, corner, look.icon, over());
+      if (over()) drawButtonTooltip(ctx, corner, look.title);
     },
     click: (p) => {
-      if (!clickButtons([{ ...corner, label: '', onClick: nav.toggleMute }], p)) inner.click?.(p);
+      if (!clickButtons([{ ...corner, label: '', onClick: nav.mute.toggle }], p)) inner.click?.(p);
     },
     move: (p) => {
       hover = p;
       inner.move?.(p);
     },
     key: (e) => {
-      if (isKey(e, 'm')) nav.toggleMute();
+      if (isKey(e, 'm')) nav.mute.toggle();
     },
   };
 }
@@ -152,23 +155,4 @@ export function endScreen(run: Run, best: number, nav: { retry: () => void; mapS
     () => buttons,
     nav.mapSelect,
   );
-}
-
-/** Shown instead of the scene while a touch device is in portrait; the run is paused meanwhile. */
-export function drawRotatePrompt(ctx: CanvasRenderingContext2D): void {
-  const { width, height } = ctx.canvas;
-  ctx.save();
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.fillStyle = '#0f172a';
-  ctx.fillRect(0, 0, width, height);
-  const size = Math.max(16, Math.round(width / 14));
-  ctx.fillStyle = '#e2e8f0';
-  ctx.font = `700 ${size}px Inter, system-ui, sans-serif`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('Rotate your device', width / 2, height / 2);
-  ctx.font = `400 ${Math.round(size * 0.55)}px Inter, system-ui, sans-serif`;
-  ctx.fillStyle = '#94a3b8';
-  ctx.fillText('The game plays in landscape', width / 2, height / 2 + size * 1.2);
-  ctx.restore();
 }

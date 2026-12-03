@@ -19,6 +19,12 @@ export function fitScreen(win: Size, insets: Insets): Fit {
 
 export const isPortrait = (win: Size): boolean => win.height > win.width;
 
+/** In portrait the canvas fills the whole window (for the rotate prompt), scaled as if the game screen fitted it. */
+export function portraitFit(win: Size): Fit {
+  const scale = Math.min(win.width / SCREEN.width, win.height / SCREEN.height);
+  return { scale, x: 0, y: 0, width: win.width, height: win.height };
+}
+
 /** A Long press: held this long (ms) ... */
 export const LONG_PRESS_MS = 500;
 /** ... without moving more than this (CSS px). Moving further makes it a drag, which does nothing. */
@@ -40,7 +46,7 @@ export function pressEnd(down: PressPoint, up: PressPoint): 'tap' | 'longPress' 
   return s === 'pending' ? 'tap' : s === 'drag' ? 'none' : 'longPress';
 }
 
-/** The option nearest p within `radius + margin`, or null. */
+/** The option nearest p within `reach` of its centre, or null. */
 export function nearestWithin<T extends { x: number; y: number }>(options: T[], p: { x: number; y: number }, reach: number): T | null {
   let best: T | null = null;
   let bestD = Infinity;

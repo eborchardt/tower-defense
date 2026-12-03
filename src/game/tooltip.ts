@@ -3,6 +3,7 @@
 import { MAX_TIER, type Point, type TowerSnapshot, type TowerType } from '../sim';
 import { specializationSummary, targetingText, tierChange, towerSummary, type TextLine } from './guideText';
 import type { MenuLayout } from './menuLayout';
+import type { Rect } from './rect';
 import type { TowerOption } from './menus';
 import { FONT, MUTED, TEXT, WARN } from './textStyle';
 import { placeTooltip, TOOLTIP_WIDTH } from './tooltipPlacement';
@@ -45,7 +46,7 @@ export function towerTooltip(option: TowerOption, tower: TowerSnapshot, credits:
 }
 
 /** A title-only tooltip for a top-bar or menu-corner button, placed beside it like a one-option menu. */
-export function drawButtonTooltip(ctx: CanvasRenderingContext2D, b: { x: number; y: number; w: number; h: number }, title: string): void {
+export function drawButtonTooltip(ctx: CanvasRenderingContext2D, b: Rect, title: string): void {
   const c = { x: b.x + b.w / 2, y: b.y + b.h / 2 };
   drawTooltip(ctx, c, { options: [c], radius: 0, full: true, fits: true, start: 0, end: 0 }, { title, lines: [] });
 }

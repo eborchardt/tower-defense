@@ -7,9 +7,18 @@ export const TOP_BAR_BUTTON_SIZE = 32;
 const GAP = 6;
 const MARGIN = 8;
 
+import type { Rect } from './rect';
+
 export type TopBarButtonId = 'pause' | 'mute' | 'settings';
-export interface Rect { x: number; y: number; w: number; h: number }
+export type TopBarIcon = 'pause' | 'mute' | 'muted' | 'settings';
 export interface TopBarButton extends Rect { id: TopBarButtonId }
+
+/** A top-bar button's tooltip title and icon; the mute button shows its current state. */
+export function topBarButtonLook(id: TopBarButtonId, muted: boolean): { title: string; icon: TopBarIcon } {
+  if (id === 'pause') return { title: 'Pause (P)', icon: 'pause' };
+  if (id === 'settings') return { title: 'Settings', icon: 'settings' };
+  return muted ? { title: 'Unmute (M)', icon: 'muted' } : { title: 'Mute (M)', icon: 'mute' };
+}
 
 const IDS: TopBarButtonId[] = ['pause', 'mute', 'settings'];
 

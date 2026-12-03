@@ -1,6 +1,7 @@
 import type { Point, Run, SimEvent, TowerType } from '../sim';
 import { drawScenery, type SceneryPiece } from './scenery';
-import { TOP_BAR_TEXT, type Rect } from './topBar';
+import { TOP_BAR_TEXT, type TopBarIcon } from './topBar';
+import type { Rect } from './rect';
 
 export const TOWER_COLORS = {
   pulse: '#a78bfa', arc: '#fde047', frost: '#67e8f9', mortar: '#fb923c', lance: '#f472b6',
@@ -214,7 +215,7 @@ export function drawTopBar(ctx: CanvasRenderingContext2D, run: Run, speed = 1, k
 }
 
 /** A square icon button (pause, mute or settings), drawn with Canvas shapes; highlighted on hover. */
-export function drawIconButton(ctx: CanvasRenderingContext2D, b: Rect, icon: 'pause' | 'mute' | 'muted' | 'settings', over: boolean): void {
+export function drawIconButton(ctx: CanvasRenderingContext2D, b: Rect, icon: TopBarIcon, over: boolean): void {
   ctx.save();
   ctx.fillStyle = over ? '#334155' : '#1e293b';
   ctx.strokeStyle = over ? '#a78bfa' : '#475569';
@@ -238,7 +239,6 @@ export function drawIconButton(ctx: CanvasRenderingContext2D, b: Rect, icon: 'pa
       ctx.lineTo(cx + Math.cos(a) * 10 * u, cy + Math.sin(a) * 10 * u);
       ctx.stroke();
     }
-    ctx.lineWidth = 3 * u;
     ctx.beginPath();
     ctx.arc(cx, cy, 6 * u, 0, Math.PI * 2);
     ctx.stroke();

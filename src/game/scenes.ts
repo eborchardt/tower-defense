@@ -13,11 +13,12 @@ export interface Scene {
   speed?(): number;
   /** A click or a tap; `touch` is true for a tap, which gets extra reach on menu options. */
   click?(p: Point, touch?: boolean): void;
-  /** Pointer position, or null once it leaves. On touch, a finger held down counts as hover. */
+  /** Mouse position, or null once it leaves. With `touch`, the point a finger is held at (null once lifted):
+   *  options there light up at once, but tooltips wait for a Long press. */
   move?(p: Point | null, touch?: boolean): void;
   /** A Long press is held at p (touch only): show tooltips; lifting the finger then does nothing. */
   longPress?(p: Point): void;
-  /** The page was hidden or the device turned to portrait: pause the run if there is one. */
+  /** The page was hidden: pause the run if there is one. */
   pause?(): void;
   contextMenu?(): void;
   key?(e: KeyboardEvent): void;

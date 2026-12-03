@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { fitScreen, isPortrait, LONG_PRESS_MS, pressEnd, pressState, TOUCH_MARGIN } from '../src/game/touch';
+import { inRect } from '../src/game/rect';
+import { fitScreen, isPortrait, portraitFit, LONG_PRESS_MS, pressEnd, pressState, TOUCH_MARGIN } from '../src/game/touch';
 import { buildOptionAt, buildOptions, towerOptionAt, towerOptions } from '../src/game/menus';
 import { OPTION_RADIUS } from '../src/game/menuLayout';
 import type { TowerSnapshot } from '../src/sim';
@@ -73,5 +74,21 @@ describe('touch hit tolerance', () => {
     const p = { x: o.x, y: o.y - OPTION_RADIUS - TOUCH_MARGIN / 2 };
     expect(towerOptionAt(m, p)).toBeNull();
     expect(towerOptionAt(m, p, TOUCH_MARGIN)?.action.kind).toBe(o.action.kind);
+  });
+});
+
+describe('the portrait canvas', () => {
+  it('fills the whole window, scaled so the game screen would fit', () => {
+    expect(portraitFit({ width: 390, height: 844 })).toEqual({ scale: 390 / 1280, x: 0, y: 0, width: 390, height: 844 });
+  });
+});
+
+describe('point in a Rect', () => {
+  const r = { x: 10, y: 20, w: 30, h: 40 };
+  it('includes the edges and excludes points outside', () => {
+    expect(inRect(r, { x: 10, y: 20 })).toBe(true);
+    expect(inRect(r, { x: 40, y: 60 })).toBe(true);
+    expect(inRect(r, { x: 41, y: 30 })).toBe(false);
+    expect(inRect(r, { x: 20, y: 19 })).toBe(false);
   });
 });
