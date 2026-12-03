@@ -2,7 +2,7 @@
 // its options where there is room), kept inside the menu safe area, and drawn above everything else.
 import { MAX_TIER, type Point, type TowerSnapshot, type TowerType } from '../sim';
 import { specializationSummary, targetingText, tierChange, towerSummary, type TextLine } from './guideText';
-import type { MenuLayout } from './menuLayout';
+import { MENU_SAFE_AREA, OPTION_RADIUS, type MenuLayout } from './menuLayout';
 import type { Rect } from './rect';
 import type { TowerOption } from './menus';
 import { FONT, MUTED, TEXT, WARN } from './textStyle';
@@ -46,9 +46,9 @@ export function towerTooltip(option: TowerOption, tower: TowerSnapshot, credits:
 }
 
 /** A title-only tooltip for a top-bar or menu-corner button, placed beside it like a one-option menu. */
-export function drawButtonTooltip(ctx: CanvasRenderingContext2D, b: Rect, title: string): void {
+export function drawButtonTooltip(ctx: CanvasRenderingContext2D, b: Rect, title: string, place?: TooltipPlace): void {
   const c = { x: b.x + b.w / 2, y: b.y + b.h / 2 };
-  drawTooltip(ctx, c, { options: [c], radius: 0, full: true, fits: true, start: 0, end: 0 }, { title, lines: [] });
+  drawTooltip(ctx, c, { optionRadius: OPTION_RADIUS, options: [c], radius: 0, full: true, fits: true, start: 0, end: 0 }, { title, lines: [] }, place);
 }
 
 const W = TOOLTIP_WIDTH;
@@ -73,7 +73,10 @@ function wrap(ctx: CanvasRenderingContext2D, s: string, width: number): string[]
   return out;
 }
 
-export function drawTooltip(ctx: CanvasRenderingContext2D, anchor: Point, layout: MenuLayout, tip: Tooltip): void {
+/** Mobile view: draw the tooltip `zoom` times bigger, kept inside `safe`. */
+export interface TooltipPlace { zoom: number; safe: typeof MENU_SAFE_AREA }
+
+export function drawTooltip(ctx: CanvasRenderingContext2D, anchor: Point, layout: MenuLayout, tip: Tooltip, place?: TooltipPlace): void {
   ctx.save();
   ctx.font = `400 13px ${FONT}`;
   const desc = tip.description ? wrap(ctx, tip.description, W - 2 * PAD) : [];
@@ -81,7 +84,13 @@ export function drawTooltip(ctx: CanvasRenderingContext2D, anchor: Point, layout
   const rows = valueLines.reduce((n, v) => n + v.length, 0) + (tip.need ? 1 : 0);
   const h = PAD * 2 + TITLE_H + desc.length * DESC_H + rows * LINE_H;
 
-  const { x, y } = placeTooltip(anchor, layout, h);
+  const z = place?.zoom ?? 1;
+  const at = placeTooltip(anchor, layout, h * z, W * z, place?.safe);
+  if (z !== 1) {
+    ctx.translate(at.x, at.y);
+    ctx.scale(z, z);
+  }
+  const { x, y } = z === 1 ? at : { x: 0, y: 0 };
 
   ctx.fillStyle = 'rgba(15, 23, 42, 0.95)';
   ctx.strokeStyle = 'rgba(148, 163, 184, 0.7)';
