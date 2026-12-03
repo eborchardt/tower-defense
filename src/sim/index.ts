@@ -65,6 +65,10 @@ export type TargetingMode = 'first' | 'last' | 'strongest' | 'closest';
 export const TARGETING_MODES: readonly TargetingMode[] = ['first', 'last', 'strongest', 'closest'];
 /** Share of total spent on a tower returned when selling. */
 export const SELL_REFUND = 0.7;
+/** Floored refund; the epsilon keeps e.g. 170 * 0.7 at 119, not 118.99... */
+function sellValue(spent: number): number {
+  return Math.floor(spent * SELL_REFUND + 1e-9);
+}
 
 export interface TowerStats {
   cost: number;
@@ -95,6 +99,93 @@ export const TOWER_STATS: Record<TowerType, TowerStats> = {
   lance: { cost: 100, range: 260, damage: 30, fireRate: 0.4, armorPiercing: true },
 };
 
+/** Highest tier; reaching it requires choosing a specialization. */
+export const MAX_TIER = 3;
+
+export type Specialization =
+  | 'rapid' | 'heavy'          // pulse
+  | 'storm' | 'overload'       // arc
+  | 'glacier' | 'shatter'      // frost
+  | 'barrage' | 'siege'        // mortar
+  | 'rail' | 'sunder';         // lance
+
+export interface SpecializationData {
+  id: Specialization;
+  name: string;
+  description: string;
+  /** Overrides applied on top of the tier 3 stats. Never sets groundOnly. */
+  stats: Partial<Omit<TowerStats, 'cost' | 'groundOnly'>>;
+}
+
+export interface TierData {
+  /** Credits to upgrade into this tier. */
+  cost: number;
+  /** Overrides applied on top of the previous tier. */
+  stats: Partial<Omit<TowerStats, 'cost' | 'groundOnly'>>;
+}
+
+/** Tiers 2 and 3 per tower type (tier 1 is TOWER_STATS). */
+export const TOWER_TIERS: Record<TowerType, [TierData, TierData]> = {
+  pulse: [
+    { cost: 40, stats: { damage: 6, range: 130 } },
+    { cost: 80, stats: { damage: 9, range: 140, fireRate: 2.5 } },
+  ],
+  arc: [
+    { cost: 60, stats: { damage: 4, chain: { count: 4, hop: 85 } } },
+    { cost: 110, stats: { damage: 6, range: 120, chain: { count: 5, hop: 90 } } },
+  ],
+  frost: [
+    { cost: 50, stats: { damage: 2, range: 110, slow: { factor: 0.45, seconds: 1.75 } } },
+    { cost: 90, stats: { damage: 3, range: 120, slow: { factor: 0.4, seconds: 2 } } },
+  ],
+  mortar: [
+    { cost: 70, stats: { damage: 9, splash: 55 } },
+    { cost: 130, stats: { damage: 14, range: 185, splash: 60 } },
+  ],
+  lance: [
+    { cost: 90, stats: { damage: 45, range: 280 } },
+    { cost: 160, stats: { damage: 65, range: 300, fireRate: 0.5 } },
+  ],
+};
+
+/** The 2 tier 3 specializations per tower type, in radial order. */
+export const SPECIALIZATIONS: Record<TowerType, [SpecializationData, SpecializationData]> = {
+  pulse: [
+    { id: 'rapid', name: 'Rapid', description: 'Fires twice as fast', stats: { fireRate: 5, damage: 7 } },
+    { id: 'heavy', name: 'Heavy', description: 'Big slow hits', stats: { damage: 22, fireRate: 1.5 } },
+  ],
+  arc: [
+    { id: 'storm', name: 'Storm', description: 'Chains to more targets', stats: { chain: { count: 8, hop: 100 } } },
+    { id: 'overload', name: 'Overload', description: 'Harder, shorter chains', stats: { damage: 12, chain: { count: 3, hop: 90 } } },
+  ],
+  frost: [
+    { id: 'glacier', name: 'Glacier', description: 'Deeper, longer slow', stats: { slow: { factor: 0.25, seconds: 3 } } },
+    { id: 'shatter', name: 'Shatter', description: 'Pierces armor', stats: { damage: 6, armorPiercing: true } },
+  ],
+  mortar: [
+    { id: 'barrage', name: 'Barrage', description: 'Fires faster', stats: { fireRate: 1, damage: 12 } },
+    { id: 'siege', name: 'Siege', description: 'Huge blast radius', stats: { damage: 20, splash: 90 } },
+  ],
+  lance: [
+    { id: 'rail', name: 'Rail', description: 'Extreme range and damage', stats: { damage: 120, range: 380, fireRate: 0.35 } },
+    { id: 'sunder', name: 'Sunder', description: 'Fast armor-piercing bolts', stats: { damage: 40, fireRate: 1.2 } },
+  ],
+};
+
+/** Effective stats for a tower type at a tier and (tier 3) specialization. */
+export function towerStats(type: TowerType, tier: number, specialization: Specialization | null = null): TowerStats {
+  let stats: TowerStats = { ...TOWER_STATS[type] };
+  for (let i = 0; i < tier - 1; i++) stats = { ...stats, ...TOWER_TIERS[type][i].stats };
+  const spec = SPECIALIZATIONS[type].find((s) => s.id === specialization);
+  if (spec) stats = { ...stats, ...spec.stats };
+  return stats;
+}
+
+/** Credits to upgrade from `tier` to tier+1, or null at MAX_TIER. */
+export function upgradeCost(type: TowerType, tier: number): number | null {
+  return tier >= MAX_TIER ? null : TOWER_TIERS[type][tier - 1].cost;
+}
+
 /** A run of identical enemies within a wave. */
 export interface SpawnGroup {
   enemy: EnemyType;
@@ -117,6 +208,8 @@ export interface MapData {
   path: Array<[number, number]>;
   pads: PadData[];
   waves: WaveData[];
+  /** Overrides STARTING_CREDITS (tests, custom maps). */
+  startingCredits?: number;
 }
 
 /** Stars for a won run with the given lives left: 3 at 18-20, 2 at 10-17, 1 at 1-9. */
@@ -152,8 +245,11 @@ export interface TowerSnapshot {
   x: number;
   y: number;
   tier: number;
+  specialization: Specialization | null;
   targeting: TargetingMode;
   range: number;
+  /** Credits for the next upgrade; null at MAX_TIER. */
+  upgradeCost: number | null;
   /** Credits returned if sold now. */
   sellValue: number;
 }
@@ -205,6 +301,12 @@ export interface Run {
   cycleTargeting(towerId: number): CommandResult;
   /** Sell for SELL_REFUND of total spent (floored); frees the pad. Works mid-wave. */
   sell(towerId: number): CommandResult;
+  /**
+   * Upgrade one tier (U). Going to tier 3 requires a specialization of this tower type;
+   * it is permanent. Reasons: run-over, no-such-tower, max-tier, specialization-locked,
+   * specialization-required, no-such-specialization, not-enough-credits.
+   */
+  upgrade(towerId: number, specialization?: Specialization): CommandResult;
 }
 
 interface Tower {
@@ -214,6 +316,9 @@ interface Tower {
   x: number;
   y: number;
   tier: number;
+  specialization: Specialization | null;
+  /** Cached towerStats(type, tier, specialization). */
+  stats: TowerStats;
   targeting: TargetingMode;
   /** Total credits spent on this tower (build + upgrades). */
   spent: number;
@@ -273,7 +378,7 @@ export function createRun(map: MapData, seed: number): Run {
     }
   }
   const state = {
-    credits: STARTING_CREDITS,
+    credits: map.startingCredits ?? STARTING_CREDITS,
     lives: STARTING_LIVES,
     score: 0,
     wave: 0,
@@ -309,7 +414,7 @@ export function createRun(map: MapData, seed: number): Run {
     }
     for (const t of towers) {
       if (stepCount < t.readyAt) continue;
-      const stats = TOWER_STATS[t.type];
+      const stats = t.stats;
       const canHit = (c: Located) => c.enemy.health > 0 && !(stats.groundOnly && ENEMY_STATS[c.enemy.type].flying);
       let target: Located | undefined;
       const inRange: Located[] = [];
@@ -352,7 +457,7 @@ export function createRun(map: MapData, seed: number): Run {
   }
 
   function hit(t: Tower, target: Located, from: Point, events: SimEvent[]) {
-    const stats = TOWER_STATS[t.type];
+    const stats = t.stats;
     const e = target.enemy;
     if (e.health <= 0) return;
     const armor = stats.armorPiercing ? 0 : ENEMY_STATS[e.type].armor;
@@ -404,7 +509,7 @@ export function createRun(map: MapData, seed: number): Run {
       const stats = TOWER_STATS[type];
       if (state.credits < stats.cost) return { ok: false, reason: 'not-enough-credits' };
       state.credits -= stats.cost;
-      const t: Tower = { id: nextTowerId++, type, padIndex, x: pad.x, y: pad.y, tier: 1, targeting: 'first', spent: stats.cost, readyAt: stepCount };
+      const t: Tower = { id: nextTowerId++, type, padIndex, x: pad.x, y: pad.y, tier: 1, specialization: null, stats: towerStats(type, 1), targeting: 'first', spent: stats.cost, readyAt: stepCount };
       towers.push(t);
       padTower[padIndex] = t.id;
       return { ok: true };
@@ -427,7 +532,31 @@ export function createRun(map: MapData, seed: number): Run {
       if (!t) return { ok: false, reason: 'no-such-tower' };
       towers.splice(towers.indexOf(t), 1);
       padTower[t.padIndex] = null;
-      state.credits += Math.floor(t.spent * SELL_REFUND);
+      state.credits += sellValue(t.spent);
+      return { ok: true };
+    },
+    upgrade(towerId, specialization) {
+      if (state.status !== 'playing') return { ok: false, reason: 'run-over' };
+      const t = findTower(towerId);
+      if (!t) return { ok: false, reason: 'no-such-tower' };
+      if (t.tier >= MAX_TIER) {
+        const changing = specialization !== undefined && specialization !== t.specialization;
+        return { ok: false, reason: changing ? 'specialization-locked' : 'max-tier' };
+      }
+      const next = t.tier + 1;
+      let spec: Specialization | null = null;
+      if (next === MAX_TIER) {
+        if (specialization === undefined) return { ok: false, reason: 'specialization-required' };
+        if (!SPECIALIZATIONS[t.type].some((s) => s.id === specialization)) return { ok: false, reason: 'no-such-specialization' };
+        spec = specialization;
+      }
+      const cost = upgradeCost(t.type, t.tier)!;
+      if (state.credits < cost) return { ok: false, reason: 'not-enough-credits' };
+      state.credits -= cost;
+      t.spent += cost;
+      t.tier = next;
+      t.specialization = spec;
+      t.stats = towerStats(t.type, next, spec);
       return { ok: true };
     },
     step() {
@@ -469,8 +598,9 @@ export function createRun(map: MapData, seed: number): Run {
         pads: map.pads.map((p, index) => ({ index, x: p.x, y: p.y, towerId: padTower[index] })),
         towers: towers.map((t) => ({
           id: t.id, type: t.type, padIndex: t.padIndex, x: t.x, y: t.y,
-          tier: t.tier, targeting: t.targeting, range: TOWER_STATS[t.type].range,
-          sellValue: Math.floor(t.spent * SELL_REFUND),
+          tier: t.tier, specialization: t.specialization, targeting: t.targeting, range: t.stats.range,
+          upgradeCost: upgradeCost(t.type, t.tier),
+          sellValue: sellValue(t.spent),
         })),
         enemies: enemies.map((e) => {
           const pt = path.pointAt(e.progress);

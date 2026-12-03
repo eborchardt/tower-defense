@@ -1,9 +1,9 @@
 // The in-run scene: board input, rendering and the pause overlay. Calls onEnd once the run is won or lost.
-import { createRun, nextSpeed, TOWER_TYPES } from '../sim';
+import { createRun, MAX_TIER, nextSpeed, SPECIALIZATIONS, TOWER_TYPES } from '../sim';
 import type { MapData, Run, Speed, TowerType } from '../sim';
 import { drawEnemies, drawMap, drawTopBar, drawTowers, PAD_RADIUS, ShotFx } from './render';
 import { drawRange, drawTowerPanel } from './selection';
-import { drawRadial, radialSlotAt, type RadialMenu } from './radial';
+import { drawRadial, drawTowerMenu, radialSlotAt, towerSlotAt, towerSlots, type RadialMenu, type TowerAction, type TowerMenu } from './radial';
 import type { Scene } from './scenes';
 import { audio } from './audio';
 import { cuesFor } from './cues';
@@ -21,6 +21,7 @@ export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
   // Tower picked with keys 1-5 (highlighted in the radial menu; pressed while it is open, builds it).
   let picked: TowerType = 'pulse';
   let radial: RadialMenu | null = null;
+  let towerMenu: TowerMenu | null = null;
   let selectedId: number | null = null;
   let hover: { x: number; y: number } | null = null;
   let paused = false;
@@ -45,6 +46,28 @@ export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
     } else audio.play('error');
   };
   const selected = () => run.snapshot().towers.find((t) => t.id === selectedId);
+  const towerAct = (id: number, a: TowerAction) => {
+    if (a.kind === 'targeting') {
+      run.cycleTargeting(id);
+      audio.play('click');
+    } else if (a.kind === 'sell') {
+      if (run.sell(id).ok) {
+        if (selectedId === id) selectedId = null;
+        towerMenu = null;
+        audio.play('sell');
+      }
+    } else {
+      const ok = run.upgrade(id, a.kind === 'specialize' ? a.specialization : undefined).ok;
+      audio.play(ok ? 'build' : 'error');
+    }
+  };
+  /** U: upgrade the selected tower; going to tier 3 opens its menu to pick a specialization. */
+  const upgradeSelected = () => {
+    const t = selected();
+    if (!t) return;
+    if (t.tier + 1 === MAX_TIER) towerMenu = { towerId: t.id, x: t.x, y: t.y };
+    else towerAct(t.id, { kind: 'upgrade' });
+  };
 
   return {
     step() {
@@ -71,10 +94,22 @@ export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
         }
         radial = null;
       }
+      if (towerMenu) {
+        const t = run.snapshot().towers.find((x) => x.id === towerMenu!.towerId);
+        const slot = t && towerSlotAt(towerSlots(towerMenu, t, run.snapshot().credits), p);
+        if (slot) {
+          if (slot.enabled) towerAct(towerMenu.towerId, slot.action);
+          else audio.play('error');
+          return;
+        }
+        towerMenu = null;
+      }
       const pad = padAt(p);
       if (!pad) selectedId = null;
-      else if (pad.towerId !== null) selectedId = pad.towerId;
-      else {
+      else if (pad.towerId !== null) {
+        selectedId = pad.towerId;
+        towerMenu = { towerId: pad.towerId, x: pad.x, y: pad.y };
+      } else {
         selectedId = null;
         radial = { padIndex: pad.index, x: pad.x, y: pad.y };
       }
@@ -82,6 +117,7 @@ export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
     move: (p) => (hover = p),
     contextMenu: () => {
       if (radial) radial = null;
+      else if (towerMenu) towerMenu = null;
       else selectedId = null;
     },
     key(e) {
@@ -91,13 +127,18 @@ export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
       }
       if (e.key === 'Escape') {
         if (radial && !paused) radial = null;
+        else if (towerMenu && !paused) towerMenu = null;
         else if (selectedId !== null && !paused) selectedId = null;
         else paused = !paused;
         return;
       }
       if (paused) return;
       const n = Number(e.key);
-      if (Number.isInteger(n) && n >= 1 && n <= TOWER_TYPES.length) {
+      const menuTower = towerMenu && run.snapshot().towers.find((t) => t.id === towerMenu!.towerId);
+      if (menuTower && menuTower.tier + 1 === MAX_TIER && (n === 1 || n === 2)) {
+        // Keys 1/2 pick a specialization while the tower menu offers them.
+        towerAct(menuTower.id, { kind: 'specialize', specialization: SPECIALIZATIONS[menuTower.type][n - 1].id });
+      } else if (Number.isInteger(n) && n >= 1 && n <= TOWER_TYPES.length) {
         picked = TOWER_TYPES[n - 1];
         if (radial) tryBuild(radial.padIndex, picked);
       }
@@ -110,9 +151,11 @@ export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
           selectedId = towers[(i + (e.shiftKey ? towers.length - 1 : 1)) % towers.length].id;
         }
       }
+      if (e.key === 'u' || e.key === 'U') upgradeSelected();
       if (e.key === 't' || e.key === 'T') if (selectedId !== null) run.cycleTargeting(selectedId);
       if (e.key === 's' || e.key === 'S') if (selectedId !== null && run.sell(selectedId).ok) {
         selectedId = null;
+        towerMenu = null;
         audio.play('sell');
       }
       if (e.code === 'Space') {
@@ -134,6 +177,9 @@ export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
         drawRange(ctx, sel);
         drawTowerPanel(ctx, run, sel);
       }
+      const menuT = towerMenu && run.snapshot().towers.find((t) => t.id === towerMenu!.towerId);
+      if (towerMenu && !menuT) towerMenu = null;
+      if (towerMenu && menuT) drawTowerMenu(ctx, towerMenu, towerSlots(towerMenu, menuT, run.snapshot().credits), hover);
       if (radial) drawRadial(ctx, radial, run.snapshot().credits, picked, hover);
       drawTopBar(ctx, run, speed);
       if (paused) {
