@@ -9,7 +9,7 @@ import { audio } from './audio';
 import { cuesFor } from './cues';
 import { drawGlow, FxLayer, type FxOptions } from './fx';
 import { TOWER_COLORS } from './render';
-import { column, clickButtons, drawBackdrop, drawButtons, drawTitle } from './ui';
+import { column, clickButtons, drawBackdrop, drawButtons, drawTitle, SCREEN, type Button } from './ui';
 
 export interface PlayHandlers {
   fx: () => FxOptions;
@@ -32,6 +32,9 @@ export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
   let speed: Speed = 1;
   let ended = false;
 
+  /** Start the next wave or make an early call (Space or the HUD button). */
+  const startWave = () => audio.play(run.startWave().ok ? 'waveStart' : 'error');
+  const waveButton: Button = { label: 'Start wave (Space)', x: 16, y: SCREEN.height - 56, w: 230, h: 40, onClick: startWave };
   const pauseButtons = column(
     [
       { label: 'Resume', onClick: () => (paused = false) },
@@ -90,6 +93,7 @@ export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
         clickButtons(pauseButtons, p);
         return;
       }
+      if (!radial && !towerMenu && run.snapshot().status === 'playing' && clickButtons([waveButton], p)) return;
       if (radial) {
         const option = radialOptionAt(radial, p);
         if (option) {
@@ -165,7 +169,7 @@ export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
       }
       if (e.code === 'Space') {
         e.preventDefault();
-        audio.play(run.startWave().ok ? 'waveStart' : 'error');
+        startWave();
       }
     },
     render(ctx) {
@@ -192,6 +196,12 @@ export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
       if (towerMenu && menuT) drawTowerMenu(ctx, towerMenu, towerOptions(towerMenu, menuT, run.snapshot().credits), hover);
       if (radial) drawRadial(ctx, radial, run.snapshot().credits, picked, hover);
       drawTopBar(ctx, run, speed);
+      if (run.snapshot().status === 'playing') {
+        const snap = run.snapshot();
+        waveButton.label = snap.wave === 0 ? 'Start wave (Space)' : snap.wave < snap.waveCount ? 'Next wave (Space)' : 'Last wave';
+        waveButton.disabled = snap.wave >= snap.waveCount;
+        drawButtons(ctx, [waveButton], hover);
+      }
       if (paused) {
         drawBackdrop(ctx, true);
         drawTitle(ctx, 'Paused', 240);
