@@ -3,6 +3,8 @@
 import { Path, type Point } from './path';
 import { Rng } from './rng';
 import { SpatialGrid } from './grid';
+import { WaveScheduler } from './waves';
+import { better } from './targeting';
 
 export type { Point };
 
@@ -273,6 +275,10 @@ export interface Snapshot {
 
 /** Events emitted by a step; discriminated on `type`. */
 export type SimEvent =
+  /** First step of a wave after startWave (before its first spawn). */
+  | { type: 'waveStarted'; wave: number }
+  /** The wave's last scheduled enemy spawned this step; the next wave may be started. */
+  | { type: 'waveFinishedSpawning'; wave: number }
   | { type: 'enemySpawned'; enemyId: number; enemy: EnemyType; wave: number }
   | { type: 'leak'; enemyId: number; enemy: EnemyType; livesLost: number; lives: number }
   | { type: 'runLost' }
@@ -343,16 +349,10 @@ interface Enemy {
   slowFactor: number;
 }
 
-interface PendingSpawn {
-  at: number; // step index
-  enemy: EnemyType;
-  wave: number;
-}
 
 export function createRun(map: MapData, seed: number): Run {
   const path = new Path(map.path);
   const rng = new Rng(seed);
-  void rng;
   let stepCount = 0;
   let nextEnemyId = 1;
   const enemies: Enemy[] = [];
@@ -360,7 +360,7 @@ export function createRun(map: MapData, seed: number): Run {
   const padTower: Array<number | null> = map.pads.map(() => null);
   let nextTowerId = 1;
   const grid = new SpatialGrid<Located>();
-  let pending: PendingSpawn[] = [];
+  const scheduler = new WaveScheduler();
   /** Enemies of each wave not yet defeated or leaked (pending + on path), keyed by wave. */
   const remaining = new Map<number, number>();
 
@@ -386,21 +386,6 @@ export function createRun(map: MapData, seed: number): Run {
     stars: 0,
   };
 
-  /** Does candidate c beat current target b under tower t's targeting mode? */
-  function better(t: Tower, c: Located, b: Located): boolean {
-    const first = c.enemy.progress > b.enemy.progress;
-    switch (t.targeting) {
-      case 'first': return first;
-      case 'last': return c.enemy.progress < b.enemy.progress;
-      case 'strongest':
-        return c.enemy.health !== b.enemy.health ? c.enemy.health > b.enemy.health : first;
-      case 'closest': {
-        const dc = Math.hypot(c.x - t.x, c.y - t.y), db = Math.hypot(b.x - t.x, b.y - t.y);
-        return dc !== db ? dc < db : first;
-      }
-    }
-  }
-
   function findTower(id: number): Tower | undefined {
     return towers.find((t) => t.id === id);
   }
@@ -421,7 +406,7 @@ export function createRun(map: MapData, seed: number): Run {
       for (const c of grid.query(t.x, t.y, stats.range)) {
         if (!canHit(c)) continue;
         inRange.push(c);
-        if (!target || better(t, c, target)) target = c;
+        if (!target || better(t.targeting, t.x, t.y, { ...c, ...c.enemy }, { ...target, ...target.enemy })) target = c;
       }
       if (!target) continue;
       t.readyAt = stepCount + Math.round(STEP_HZ / stats.fireRate);
@@ -485,20 +470,12 @@ export function createRun(map: MapData, seed: number): Run {
     startWave() {
       if (state.status !== 'playing') return { ok: false, reason: 'run-over' };
       if (state.wave >= map.waves.length) return { ok: false, reason: 'no-more-waves' };
-      if (pending.some((p) => p.wave === state.wave)) return { ok: false, reason: 'still-spawning' };
+      if (scheduler.isSpawning(state.wave)) return { ok: false, reason: 'still-spawning' };
       // Early call: 1 credit per enemy still on the path (0 on a normal start).
       state.credits += enemies.length;
       const wave = ++state.wave;
-      for (const g of map.waves[wave - 1].groups) {
-        for (let k = 0; k < g.count; k++) {
-          const at = stepCount + Math.round(((g.delay ?? 0) + k * g.interval) * STEP_HZ);
-          // A Swarm spawn is a tight cluster: groupSize enemies a few steps apart.
-          const size = ENEMY_STATS[g.enemy].groupSize;
-          for (let j = 0; j < size; j++) pending.push({ at: at + j * SWARM_SPACING_STEPS, enemy: g.enemy, wave });
-          remaining.set(wave, (remaining.get(wave) ?? 0) + size);
-        }
-      }
-      pending.sort((a, b) => a.at - b.at);
+      const count = scheduler.schedule(wave, map.waves[wave - 1].groups, stepCount, rng, (e) => ENEMY_STATS[e].groupSize, SWARM_SPACING_STEPS);
+      remaining.set(wave, (remaining.get(wave) ?? 0) + count);
       return { ok: true };
     },
     build(padIndex, type) {
@@ -515,12 +492,14 @@ export function createRun(map: MapData, seed: number): Run {
       return { ok: true };
     },
     setTargeting(towerId, mode) {
+      if (state.status !== 'playing') return { ok: false, reason: 'run-over' };
       const t = findTower(towerId);
       if (!t) return { ok: false, reason: 'no-such-tower' };
       t.targeting = mode;
       return { ok: true };
     },
     cycleTargeting(towerId) {
+      if (state.status !== 'playing') return { ok: false, reason: 'run-over' };
       const t = findTower(towerId);
       if (!t) return { ok: false, reason: 'no-such-tower' };
       t.targeting = TARGETING_MODES[(TARGETING_MODES.indexOf(t.targeting) + 1) % TARGETING_MODES.length];
@@ -562,12 +541,14 @@ export function createRun(map: MapData, seed: number): Run {
     step() {
       const events: SimEvent[] = [];
       if (state.status !== 'playing') return events;
-      while (pending.length && pending[0].at <= stepCount) {
-        const p = pending.shift()!;
+      const due = scheduler.take(stepCount);
+      for (const wave of due.started) events.push({ type: 'waveStarted', wave });
+      for (const p of due.spawns) {
         const e: Enemy = { id: nextEnemyId++, wave: p.wave, type: p.enemy, progress: 0, health: ENEMY_STATS[p.enemy].health, slowUntil: 0, slowFactor: 1 };
         enemies.push(e);
         events.push({ type: 'enemySpawned', enemyId: e.id, enemy: e.type, wave: p.wave });
       }
+      for (const wave of due.finished) events.push({ type: 'waveFinishedSpawning', wave });
       for (let i = 0; i < enemies.length; i++) {
         const e = enemies[i];
         e.progress += ENEMY_STATS[e.type].speed * (stepCount < e.slowUntil ? e.slowFactor : 1) * STEP_SECONDS;
@@ -578,7 +559,7 @@ export function createRun(map: MapData, seed: number): Run {
           events.push({ type: 'leak', enemyId: e.id, enemy: e.type, livesLost, lives: state.lives });
           if (state.lives <= 0) {
             state.status = 'lost';
-            pending = [];
+            scheduler.clear();
             events.push({ type: 'runLost' });
             break;
           }
