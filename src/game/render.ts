@@ -48,15 +48,54 @@ export const COLORS = {
 };
 
 export const PAD_RADIUS = 22;
-export const ENEMY_COLORS = { grunt: '#f97316' } as const;
+export const ENEMY_COLORS = {
+  grunt: '#f97316', runner: '#facc15', tank: '#64748b', swarm: '#a3e635', flyer: '#38bdf8', boss: '#e11d48',
+} as const;
 export const ENEMY_RADIUS = 10;
+const ENEMY_SIZE = { grunt: 10, runner: 8, tank: 13, swarm: 5, flyer: 9, boss: 20 } as const;
+
+function enemyShape(ctx: CanvasRenderingContext2D, type: keyof typeof ENEMY_SIZE, x: number, y: number, r: number): void {
+  ctx.beginPath();
+  switch (type) {
+    case 'runner': // forward-pointing triangle
+      ctx.moveTo(x + r, y); ctx.lineTo(x - r, y - r); ctx.lineTo(x - r, y + r); ctx.closePath(); break;
+    case 'tank': // armored square
+      ctx.rect(x - r, y - r, r * 2, r * 2); break;
+    case 'flyer': // diamond, drawn lifted above the path
+      ctx.moveTo(x, y - r); ctx.lineTo(x + r, y); ctx.lineTo(x, y + r); ctx.lineTo(x - r, y); ctx.closePath(); break;
+    case 'boss': // hexagon
+      for (let i = 0; i < 6; i++) {
+        const a = (Math.PI / 3) * i;
+        if (i === 0) ctx.moveTo(x + r * Math.cos(a), y + r * Math.sin(a));
+        else ctx.lineTo(x + r * Math.cos(a), y + r * Math.sin(a));
+      }
+      ctx.closePath(); break;
+    default:
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+  }
+}
 
 export function drawEnemies(ctx: CanvasRenderingContext2D, run: Run): void {
   for (const e of run.snapshot().enemies) {
-    ctx.beginPath();
-    ctx.arc(e.x, e.y, ENEMY_RADIUS, 0, Math.PI * 2);
+    const r = ENEMY_SIZE[e.type];
+    const y = e.type === 'flyer' ? e.y - 8 : e.y;
+    if (e.type === 'flyer') {
+      ctx.fillStyle = 'rgba(0,0,0,0.25)';
+      ctx.beginPath(); ctx.ellipse(e.x, e.y + 4, r, r / 2, 0, 0, Math.PI * 2); ctx.fill();
+    }
+    enemyShape(ctx, e.type, e.x, y, r);
     ctx.fillStyle = ENEMY_COLORS[e.type];
     ctx.fill();
+    if (e.type === 'tank' || e.type === 'boss') {
+      ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 2; ctx.stroke();
+    }
+    // Health indicator
+    const w = Math.max(16, r * 2);
+    const frac = Math.max(0, e.health / e.maxHealth);
+    ctx.fillStyle = 'rgba(15,23,42,0.8)';
+    ctx.fillRect(e.x - w / 2, y - r - 7, w, 3);
+    ctx.fillStyle = frac > 0.5 ? '#4ade80' : frac > 0.25 ? '#facc15' : '#ef4444';
+    ctx.fillRect(e.x - w / 2, y - r - 7, w * frac, 3);
   }
 }
 

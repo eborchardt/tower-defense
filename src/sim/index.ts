@@ -18,12 +18,18 @@ export interface PadData {
   y: number;
 }
 
-export type EnemyType = 'grunt';
+export type EnemyType = 'grunt' | 'runner' | 'tank' | 'swarm' | 'flyer' | 'boss';
 
 export interface EnemyStats {
   /** Path units per second. */
   speed: number;
   health: number;
+  /** Flat damage absorbed per hit (a hit always deals at least 1). */
+  armor: number;
+  /** Flyers follow the path but some towers (Mortar) cannot hit them. */
+  flying: boolean;
+  /** Enemies spawned together per scripted spawn (Swarm > 1). */
+  groupSize: number;
   /** Lives lost when this enemy leaks. */
   leakCost: number;
   /** Credits awarded on defeat. */
@@ -33,8 +39,16 @@ export interface EnemyStats {
 }
 
 export const ENEMY_STATS: Record<EnemyType, EnemyStats> = {
-  grunt: { speed: 80, health: 10, leakCost: 1, bounty: 5, score: 10 },
+  grunt: { speed: 80, health: 10, armor: 0, flying: false, groupSize: 1, leakCost: 1, bounty: 5, score: 10 },
+  runner: { speed: 150, health: 6, armor: 0, flying: false, groupSize: 1, leakCost: 1, bounty: 4, score: 10 },
+  tank: { speed: 45, health: 40, armor: 2, flying: false, groupSize: 1, leakCost: 1, bounty: 12, score: 25 },
+  swarm: { speed: 95, health: 3, armor: 0, flying: false, groupSize: 5, leakCost: 1, bounty: 1, score: 3 },
+  flyer: { speed: 90, health: 8, armor: 0, flying: true, groupSize: 1, leakCost: 1, bounty: 6, score: 12 },
+  boss: { speed: 35, health: 300, armor: 3, flying: false, groupSize: 1, leakCost: 5, bounty: 100, score: 250 },
 };
+
+/** Steps between members of one group spawn (keeps a Swarm visibly clustered, not stacked). */
+export const SWARM_SPACING_STEPS = 4;
 
 export type TowerType = 'pulse';
 export type TargetingMode = 'first' | 'last' | 'strongest' | 'closest';
@@ -272,9 +286,10 @@ export function createRun(map: MapData, seed: number): Run {
       if (!target) continue;
       t.readyAt = stepCount + Math.round(STEP_HZ / stats.fireRate);
       const e = target.enemy;
-      e.health -= stats.damage;
+      const damage = Math.max(1, stats.damage - ENEMY_STATS[e.type].armor);
+      e.health -= damage;
       events.push({
-        type: 'shot', towerId: t.id, tower: t.type, enemyId: e.id, damage: stats.damage,
+        type: 'shot', towerId: t.id, tower: t.type, enemyId: e.id, damage,
         from: { x: t.x, y: t.y }, to: { x: target.x, y: target.y },
       });
       if (e.health <= 0) {
@@ -302,8 +317,10 @@ export function createRun(map: MapData, seed: number): Run {
       for (const g of map.waves[wave - 1].groups) {
         for (let k = 0; k < g.count; k++) {
           const at = stepCount + Math.round(((g.delay ?? 0) + k * g.interval) * STEP_HZ);
-          pending.push({ at, enemy: g.enemy, wave });
-          remaining.set(wave, (remaining.get(wave) ?? 0) + 1);
+          // A Swarm spawn is a tight cluster: groupSize enemies a few steps apart.
+          const size = ENEMY_STATS[g.enemy].groupSize;
+          for (let j = 0; j < size; j++) pending.push({ at: at + j * SWARM_SPACING_STEPS, enemy: g.enemy, wave });
+          remaining.set(wave, (remaining.get(wave) ?? 0) + size);
         }
       }
       pending.sort((a, b) => a.at - b.at);
