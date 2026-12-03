@@ -104,3 +104,11 @@ A 1-to-3 rating of a won run, based on lives left: 3 at 18–20, 2 at 10–17, 1
 **Fast-forward**:
 Running the simulation at 2x or 3x by taking more fixed steps per frame.
 _Avoid_: Speed-up, turbo
+
+**Build menu**:
+The menu that opens on an empty pad, for choosing a tower to build there.
+_Avoid_: Radial menu, build wheel
+
+**Tower menu**:
+The menu that opens on a built tower, for upgrading, choosing a specialization, changing the targeting mode or selling it.
+_Avoid_: Radial menu, context menu
