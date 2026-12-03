@@ -1,4 +1,5 @@
 import type { Point, Run, SimEvent, TowerType } from '../sim';
+import type { SceneryPiece } from './mapDecor';
 
 export const TOWER_COLORS = {
   pulse: '#a78bfa', arc: '#fde047', frost: '#67e8f9', mortar: '#fb923c', lance: '#f472b6',
@@ -127,7 +128,80 @@ export const COLORS = {
   pathCore: '#7dd3fc',
   padFill: 'rgba(148, 163, 184, 0.10)',
   padStroke: 'rgba(148, 163, 184, 0.55)',
+  pathRim: 'rgba(125, 211, 252, 0.7)',
+  pathBed: '#0f1a2e',
 };
+
+/** Low-contrast Scenery in the flat, glowing style; sits under the path and pads. */
+function drawScenery(ctx: CanvasRenderingContext2D, pieces: readonly SceneryPiece[]): void {
+  ctx.save();
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  for (const s of pieces) {
+    ctx.save();
+    ctx.translate(s.x, s.y);
+    ctx.rotate(s.rotation);
+    ctx.strokeStyle = s.tint;
+    ctx.fillStyle = s.tint;
+    if (s.type === 'crystal') {
+      // 2-4 thin shards fanned from a common base
+      const n = 2 + Math.floor(s.variant * 3);
+      for (let i = 0; i < n; i++) {
+        const a = -Math.PI / 2 + (i - (n - 1) / 2) * 0.45;
+        const h = s.size * (1 - 0.25 * Math.abs(i - (n - 1) / 2));
+        const w = s.size * 0.22;
+        const tipX = Math.cos(a) * h, tipY = Math.sin(a) * h;
+        const nx = -Math.sin(a) * w, ny = Math.cos(a) * w;
+        ctx.beginPath();
+        // Elongated diamond from the base (0, 0) to the tip.
+        ctx.moveTo(-tipX * 0.1, -tipY * 0.1);
+        ctx.lineTo(tipX * 0.35 + nx, tipY * 0.35 + ny);
+        ctx.lineTo(tipX, tipY);
+        ctx.lineTo(tipX * 0.35 - nx, tipY * 0.35 - ny);
+        ctx.closePath();
+        ctx.globalAlpha = 0.1;
+        ctx.fill();
+        ctx.globalAlpha = 0.28;
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
+    } else if (s.type === 'rock') {
+      const n = 5 + Math.floor(s.variant * 3);
+      ctx.beginPath();
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI * 2;
+        const r = s.size * (0.7 + 0.3 * Math.abs(Math.sin(i * 2.3 + s.variant * 10)));
+        ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r * 0.75);
+      }
+      ctx.closePath();
+      ctx.globalAlpha = 0.07;
+      ctx.fillStyle = '#94a3b8';
+      ctx.fill();
+      ctx.globalAlpha = 0.18;
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    } else {
+      // Circuit trace: a right-angled run ending in a node
+      const L = s.size;
+      ctx.globalAlpha = 0.2;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(-L, 0);
+      ctx.lineTo(-L * 0.1, 0);
+      ctx.lineTo(L * 0.35, s.variant > 0.5 ? L * 0.45 : -L * 0.45);
+      ctx.lineTo(L * 0.8, s.variant > 0.5 ? L * 0.45 : -L * 0.45);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(-L, 0, 2.5, 0, Math.PI * 2);
+      ctx.arc(L * 0.8, s.variant > 0.5 ? L * 0.45 : -L * 0.45, 3, 0, Math.PI * 2);
+      ctx.globalAlpha = 0.3;
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+  ctx.restore();
+}
 
 export const PAD_RADIUS = 22;
 export const ENEMY_COLORS = {
@@ -208,13 +282,15 @@ export function drawTopBar(ctx: CanvasRenderingContext2D, run: Run, speed = 1): 
   }
 }
 
-export function drawMap(ctx: CanvasRenderingContext2D, run: Run): void {
+/** The static map: background, Scenery, path with its rim, and pads. Drawn once per run into the map layer. */
+export function drawMap(ctx: CanvasRenderingContext2D, run: Run, scenery: readonly SceneryPiece[] = []): void {
   const { width, height } = run.map;
   const bg = ctx.createRadialGradient(width / 2, height / 2, 0, width / 2, height / 2, width * 0.7);
   bg.addColorStop(0, COLORS.backgroundGlow);
   bg.addColorStop(1, COLORS.background);
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, width, height);
+  drawScenery(ctx, scenery);
 
   ctx.beginPath();
   const steps = Math.ceil(run.pathLength / 4);
@@ -232,6 +308,16 @@ export function drawMap(ctx: CanvasRenderingContext2D, run: Run): void {
   ctx.lineWidth = 34;
   ctx.stroke();
   ctx.restore();
+  // Rim: a thin edge line on both sides of the glow (a wide light stroke, hollowed by a slightly narrower dark one).
+  ctx.strokeStyle = COLORS.pathRim;
+  ctx.lineWidth = 36;
+  ctx.stroke();
+  ctx.strokeStyle = COLORS.pathBed;
+  ctx.lineWidth = 33;
+  ctx.stroke();
+  ctx.strokeStyle = COLORS.pathGlow;
+  ctx.lineWidth = 33;
+  ctx.stroke();
   ctx.strokeStyle = COLORS.pathCore;
   ctx.lineWidth = 3;
   ctx.stroke();
