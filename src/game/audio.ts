@@ -1,10 +1,10 @@
-// WebAudio sound: synthesized effects for cues and one generated chillhop track (notes from ./music). All sound is generated, no assets.
+// WebAudio sound: synthesized effects for cues and one generated chillhop song (notes from ./music). All sound is generated, no assets.
 // The AudioContext is created lazily on the first user gesture (browsers block audio before that).
 // Verified by hand, not by tests. Never imported by the Simulation.
 import type { Cue } from './cues';
 import type { Settings } from './save';
 import { effectiveVolumes } from './volume';
-import { BEATS_PER_BAR, BPM, TRACK_SEED, composeBar, type Intensity, type Note } from './music';
+import { BAR_SECONDS, BEATS_PER_BAR, BPM, SONG_SEED, composeBar, dueBars, type Intensity, type Note } from './music';
 
 type Voice = { wave: OscillatorType; from: number; to: number; dur: number; gain: number; noise?: boolean };
 
@@ -42,12 +42,11 @@ const VOICES: Record<Exclude<Cue, `fire:${string}`>, Voice[]> = {
 };
 
 const BEAT = 60 / BPM;
-const BAR = BEAT * BEATS_PER_BAR;
 /** How far ahead notes are scheduled, and how often the scheduler runs. */
 const LOOKAHEAD = 0.4;
 const TICK_MS = 100;
 const CUTOFF = 2200;
-const CUTOFF_PAUSED = 600;
+const CUTOFF_MUFFLED = 600;
 const midiHz = (m: number) => 440 * 2 ** ((m - 69) / 12);
 
 class AudioEngine {
@@ -59,8 +58,7 @@ class AudioEngine {
   private lowpass!: BiquadFilterNode;
   private intensity: Intensity = 'calm';
   private muffled = false;
-  private bar = 0;
-  private nextBarAt = 0;
+  private clock = { bar: 0, nextBarAt: 0 };
 
   /** Call from a user gesture; creates the context and starts the music loop once. */
   unlock() {
@@ -73,8 +71,16 @@ class AudioEngine {
     const ctx = (this.ctx = new Ctor());
     this.sfx = ctx.createGain();
     this.music = ctx.createGain();
-    this.sfx.connect(ctx.destination);
-    this.music.connect(ctx.destination);
+    // A gentle limiter on the master bus, so music at full volume plus effects can't clip.
+    const limiter = ctx.createDynamicsCompressor();
+    limiter.threshold.value = -6;
+    limiter.knee.value = 6;
+    limiter.ratio.value = 12;
+    limiter.attack.value = 0.003;
+    limiter.release.value = 0.25;
+    limiter.connect(ctx.destination);
+    this.sfx.connect(limiter);
+    this.music.connect(limiter);
     this.noise = ctx.createBuffer(1, ctx.sampleRate * 0.5, ctx.sampleRate);
     const d = this.noise.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -84,12 +90,12 @@ class AudioEngine {
     this.lowpass.frequency.value = CUTOFF;
     this.lowpass.Q.value = 0.5;
     this.lowpass.connect(this.music);
-    this.nextBarAt = ctx.currentTime + 0.1;
+    this.clock.nextBarAt = ctx.currentTime + 0.1;
     setInterval(() => this.schedule(), TICK_MS);
     // Hidden tab: suspend, and on return restart scheduling from now rather than catching up.
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) void ctx.suspend();
-      else void ctx.resume().then(() => (this.nextBarAt = Math.max(this.nextBarAt, ctx.currentTime + 0.05)));
+      else void ctx.resume().then(() => (this.clock.nextBarAt = Math.max(this.clock.nextBarAt, ctx.currentTime + 0.05)));
     });
   }
 
@@ -102,7 +108,7 @@ class AudioEngine {
   setMuffled(m: boolean) {
     if (m === this.muffled) return;
     this.muffled = m;
-    if (this.ctx) this.lowpass.frequency.setTargetAtTime(m ? CUTOFF_PAUSED : CUTOFF, this.ctx.currentTime, 0.4);
+    if (this.ctx) this.lowpass.frequency.setTargetAtTime(m ? CUTOFF_MUFFLED : CUTOFF, this.ctx.currentTime, 0.4);
   }
 
   /** Applies the settings' effective volumes (zero while muted). */
@@ -161,16 +167,16 @@ class AudioEngine {
   private schedule() {
     const ctx = this.ctx;
     if (!ctx || ctx.state !== 'running') return;
-    if (this.nextBarAt < ctx.currentTime) this.nextBarAt = ctx.currentTime + 0.05; // missed bars are skipped, never caught up
-    while (this.nextBarAt < ctx.currentTime + LOOKAHEAD) {
-      for (const n of composeBar(this.bar, TRACK_SEED, this.intensity)) this.note(ctx, n, this.nextBarAt + n.start * BEAT);
-      this.crackle(ctx, this.nextBarAt);
-      this.bar++;
-      this.nextBarAt += BAR;
+    // Each bar is composed only once it's due, so it reads the intensity as late as possible.
+    const { bars, next } = dueBars(this.clock, ctx.currentTime, LOOKAHEAD);
+    for (const { bar, at } of bars) {
+      for (const n of composeBar(bar, SONG_SEED, this.intensity)) this.note(ctx, n, at + n.start * BEAT);
+      this.crackle(ctx, at);
     }
+    this.clock = next;
   }
 
-  private env(ctx: AudioContext, t: number, peak: number, attack: number, hold: number, release: number): GainNode {
+  private envelope(ctx: AudioContext, t: number, peak: number, attack: number, hold: number, release: number): GainNode {
     const g = ctx.createGain();
     g.gain.setValueAtTime(0, t);
     g.gain.linearRampToValueAtTime(peak, t + attack);
@@ -211,7 +217,7 @@ class AudioEngine {
     switch (n.instrument) {
       case 'kick': {
         const g = ctx.createGain();
-        g.gain.setValueAtTime(0.7 * v, t);
+        g.gain.setValueAtTime(0.3 * v, t);
         g.gain.exponentialRampToValueAtTime(0.0001, t + 0.35);
         g.connect(this.lowpass);
         const o = this.osc(ctx, 'sine', 110, g, t, t + 0.4);
@@ -220,28 +226,28 @@ class AudioEngine {
         break;
       }
       case 'snare':
-        this.noiseBurst(ctx, t, 0.18, 'bandpass', 1800, 0.25 * v);
+        this.noiseBurst(ctx, t, 0.18, 'bandpass', 1800, 0.15 * v);
         break;
       case 'hat':
-        this.noiseBurst(ctx, t, 0.05, 'highpass', 7000, 0.12 * v);
+        this.noiseBurst(ctx, t, 0.05, 'highpass', 7000, 0.1 * v);
         break;
       case 'bass': {
-        const g = this.env(ctx, t, 0.35 * v, 0.03, len * 0.8, 0.15);
-        this.osc(ctx, 'sine', midiHz(n.pitch), g, t, t + len + 0.3);
+        const g = this.envelope(ctx, t, 0.2 * v, 0.03, len * 0.8, 0.15);
+        this.osc(ctx, 'sine', midiHz(n.pitch!), g, t, t + len + 0.3);
         break;
       }
       case 'keys': {
         // Soft electric piano: detuned triangle pair plus a quiet sine octave, slow attack and long release.
-        const g = this.env(ctx, t, 0.05 * v, 0.08, len * 0.7, 0.6);
+        const g = this.envelope(ctx, t, 0.03 * v, 0.08, len * 0.7, 0.6);
         const end = t + len + 0.8;
-        this.osc(ctx, 'triangle', midiHz(n.pitch), g, t, end, -6);
-        this.osc(ctx, 'triangle', midiHz(n.pitch), g, t, end, 6);
-        this.osc(ctx, 'sine', midiHz(n.pitch + 12), g, t, end);
+        this.osc(ctx, 'triangle', midiHz(n.pitch!), g, t, end, -6);
+        this.osc(ctx, 'triangle', midiHz(n.pitch!), g, t, end, 6);
+        this.osc(ctx, 'sine', midiHz(n.pitch! + 12), g, t, end);
         break;
       }
       case 'melody': {
-        const g = this.env(ctx, t, 0.07 * v, 0.03, len * 0.5, 0.3);
-        this.osc(ctx, 'sine', midiHz(n.pitch), g, t, t + len + 0.4);
+        const g = this.envelope(ctx, t, 0.07 * v, 0.03, len * 0.5, 0.3);
+        this.osc(ctx, 'sine', midiHz(n.pitch!), g, t, t + len + 0.4);
         break;
       }
     }
@@ -250,7 +256,7 @@ class AudioEngine {
   /** Faint vinyl crackle: a few sparse, soft clicks across the bar. */
   private crackle(ctx: AudioContext, t: number) {
     const clicks = 4 + Math.floor(Math.random() * 6);
-    for (let i = 0; i < clicks; i++) this.noiseBurst(ctx, t + Math.random() * BAR, 0.004, 'highpass', 3000, 0.02 + Math.random() * 0.03);
+    for (let i = 0; i < clicks; i++) this.noiseBurst(ctx, t + Math.random() * BAR_SECONDS, 0.004, 'highpass', 3000, 0.02 + Math.random() * 0.03);
   }
 }
 

@@ -183,10 +183,10 @@ startLoop({
     } else setMapTransform(mobile);
     scene.render(ctx);
   },
-  speed: () => {
+  speed: () => (portrait ? 0 : scenes.current.speed?.() ?? 0),
+  frame: () => {
     const m = scenes.current.music?.() ?? { intensity: 'calm', muffled: false };
     audio.setIntensity(m.intensity);
     audio.setMuffled(m.muffled);
-    return portrait ? 0 : scenes.current.speed?.() ?? 0;
   },
 });

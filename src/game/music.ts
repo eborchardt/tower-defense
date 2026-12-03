@@ -1,19 +1,19 @@
-// Composer for the generated chillhop track: a pure function from (bar, seed, intensity) to that bar's notes.
+// Composer for the generated chillhop song: a pure function from (bar, seed, intensity) to that bar's notes.
 // Game layer only: it uses its own seeded generator, never the Simulation's. Tested in tests/music.test.ts.
+import { Rng } from '../sim/rng'; // a fresh, game-only instance: never the Simulation's state
 
 export type Instrument = 'kick' | 'snare' | 'hat' | 'bass' | 'keys' | 'melody';
 export type Intensity = 'calm' | 'wave';
-/** One note: start and length in beats within its bar, pitch as a MIDI number (0 for drums), velocity 0..1. */
-export type Note = { instrument: Instrument; start: number; length: number; pitch: number; velocity: number };
+/** One note: start and length in beats within its bar, pitch as a MIDI number (absent for drums), velocity 0..1. */
+export type Note = { instrument: Instrument; start: number; length: number; pitch?: number; velocity: number };
 
 export const BPM = 80;
 export const BEATS_PER_BAR = 4;
+export const BAR_SECONDS = (60 / BPM) * BEATS_PER_BAR;
 /** Where the off-beat eighth falls within the beat: 0.5 is straight, 0.6 is the lazy chillhop swing. */
-export const SWING = 0.6;
-/** F major. */
-export const KEY_PITCH_CLASSES: readonly number[] = [5, 7, 9, 10, 0, 2, 4];
-/** The seed the game's one track uses. */
-export const TRACK_SEED = 0x5eed;
+const SWING = 0.6;
+/** The seed the game's one song uses. */
+export const SONG_SEED = 0x5eed;
 
 export const isDrum = (i: Instrument) => i === 'kick' || i === 'snare' || i === 'hat';
 
@@ -31,22 +31,13 @@ const PROGRESSION: { root: number; keys: number[] }[] = [
 /** F major pentatonic, the melody's notes, around the octave above middle C. */
 const MELODY = [72, 74, 77, 79, 81, 84];
 
-function rng(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
 const swung = (beat: number) => beat + SWING;
+const drum = (instrument: Instrument, start: number, length: number, velocity: number): Note => ({ instrument, start, length, velocity });
 
-/** The notes of `bar` (0-based) of the track with `seed`; drums only in wave intensity. */
+/** The notes of `bar` (0-based) of the song with `seed`; drums only in wave intensity. */
 export function composeBar(bar: number, seed: number, intensity: Intensity): Note[] {
-  const r = rng(Math.imul(seed, 2654435761) ^ Math.imul(bar + 1, 40503));
+  const g = new Rng(Math.imul(seed, 2654435761) ^ Math.imul(bar + 1, 40503));
+  const r = () => g.next();
   const pos = ((bar % PROGRESSION.length) + PROGRESSION.length) % PROGRESSION.length;
   const chord = PROGRESSION[pos];
   const notes: Note[] = [];
@@ -76,20 +67,35 @@ export function composeBar(bar: number, seed: number, intensity: Intensity): Not
   }
 
   if (intensity === 'wave') {
-    notes.push({ instrument: 'kick', start: 0, length: 0.5, pitch: 0, velocity: 0.9 });
-    notes.push({ instrument: 'kick', start: swung(2), length: 0.5, pitch: 0, velocity: 0.7 });
-    if (r() < 0.4) notes.push({ instrument: 'kick', start: swung(1), length: 0.4, pitch: 0, velocity: 0.5 });
-    notes.push({ instrument: 'snare', start: 1, length: 0.5, pitch: 0, velocity: 0.7 });
-    notes.push({ instrument: 'snare', start: 3, length: 0.5, pitch: 0, velocity: 0.7 });
+    notes.push(drum('kick', 0, 0.5, 0.9));
+    notes.push(drum('kick', swung(2), 0.5, 0.7));
+    if (r() < 0.4) notes.push(drum('kick', swung(1), 0.4, 0.5));
+    notes.push(drum('snare', 1, 0.5, 0.7));
+    notes.push(drum('snare', 3, 0.5, 0.7));
     const fill = pos === PROGRESSION.length - 1 || (pos === 3 && r() < 0.5);
     if (fill) {
-      notes.push({ instrument: 'snare', start: swung(2), length: 0.3, pitch: 0, velocity: 0.3 });
-      notes.push({ instrument: 'snare', start: swung(3), length: 0.3, pitch: 0, velocity: 0.45 });
+      notes.push(drum('snare', swung(2), 0.3, 0.3));
+      notes.push(drum('snare', swung(3), 0.3, 0.45));
     }
     for (let b = 0; b < BEATS_PER_BAR; b++) {
-      notes.push({ instrument: 'hat', start: b, length: 0.1, pitch: 0, velocity: 0.35 });
-      if (!(fill && b === 3) && r() < 0.85) notes.push({ instrument: 'hat', start: swung(b), length: 0.1, pitch: 0, velocity: 0.2 });
+      notes.push(drum('hat', b, 0.1, 0.35));
+      if (!(fill && b === 3) && r() < 0.85) notes.push(drum('hat', swung(b), 0.1, 0.2));
     }
   }
   return notes;
+}
+
+export type BarClock = { bar: number; nextBarAt: number };
+
+/** The bars whose line falls before `now + lookahead`, composed as late as that allows; a missed bar line restarts from now. */
+export function dueBars(clock: BarClock, now: number, lookahead: number): { bars: { bar: number; at: number }[]; next: BarClock } {
+  let { bar, nextBarAt } = clock;
+  if (nextBarAt < now) nextBarAt = now + 0.05;
+  const bars: { bar: number; at: number }[] = [];
+  while (nextBarAt < now + lookahead) {
+    bars.push({ bar, at: nextBarAt });
+    bar++;
+    nextBarAt += BAR_SECONDS;
+  }
+  return { bars, next: { bar, nextBarAt } };
 }

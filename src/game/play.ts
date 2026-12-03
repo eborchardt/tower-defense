@@ -1,7 +1,7 @@
-import type { Intensity } from './music';
 // The in-run scene: board input, rendering and the pause overlay. Calls onEnd once the run is won or lost.
 import { createRun, MAX_TIER, nextSpeed, SPECIALIZATIONS, TOWER_TYPES } from '../sim';
 import type { MapData, Point, Run, Snapshot, Speed, TowerSnapshot, TowerType } from '../sim';
+import type { Intensity } from './music';
 import { drawEnemies, drawIconButton, drawTopBar, drawTowers, PAD_RADIUS, ShotFx } from './render';
 import { MapView } from './mapView';
 import { drawRange, drawTowerPanel } from './selection';
@@ -166,6 +166,9 @@ export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
     else towerAct(t.id, { kind: 'upgrade' });
   };
 
+  /** The run doesn't step while paused or with the Tower guide or settings open over it. */
+  const halted = () => paused || guideOpen || settingsOpen;
+
   return {
     step() {
       const events = run.step();
@@ -183,8 +186,8 @@ export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
         h.onEnd(run);
       }
     },
-    music: () => ({ intensity, muffled: paused || guideOpen || settingsOpen }),
-    speed: () => (paused || guideOpen || settingsOpen ? 0 : speed),
+    music: () => ({ intensity, muffled: halted() }),
+    speed: () => (halted() ? 0 : speed),
     click(p, touch, ui) {
       const margin = touch ? TOUCH_MARGIN : 0;
       const view = mobile();

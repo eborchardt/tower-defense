@@ -1,5 +1,5 @@
-import type { Intensity } from './music';
 // Scene manager: exactly one scene is active; main.ts routes loop ticks and input to it.
+import type { Intensity } from './music';
 
 export interface Point {
   x: number;
