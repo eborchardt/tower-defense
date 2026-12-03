@@ -140,3 +140,11 @@ _Avoid_: Sound off (as a setting name)
 **Long press**:
 Holding a finger on an option for about half a second, which shows its tooltip on a touch screen.
 _Avoid_: Tap and hold, hover (on touch)
+
+**Mobile view**:
+The layout used on small touch screens, where text, buttons and menus keep a fixed size on the screen instead of shrinking with the map.
+_Avoid_: Phone mode, mobile mode, responsive layout
+
+**Side rail**:
+In the mobile view, the column beside the map that holds the top bar's readouts and buttons, the wave button and the tower panel.
+_Avoid_: Sidebar, side panel, drawer
