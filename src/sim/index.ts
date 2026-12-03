@@ -56,6 +56,16 @@ export const ENEMY_STATS: Record<EnemyType, EnemyStats> = {
   boss: { speed: 35, health: 420, armor: 3, flying: false, groupSize: 1, leakCost: 5, bounty: 100, score: 250 },
 };
 
+/** One hand-written line per enemy type, shown in the Tower guide. */
+export const ENEMY_DESCRIPTIONS: Record<EnemyType, string> = {
+  grunt: 'The basic enemy: average speed and health.',
+  runner: 'Fast and fragile; slips past slow towers.',
+  tank: 'Slow and tough; armor shrugs off small hits.',
+  swarm: 'Comes in groups of five weak enemies; splash and chains shine.',
+  flyer: 'Flies over the path; Mortar cannot hit it.',
+  boss: 'Huge health and armor; costs 5 lives if it leaks.',
+};
+
 /** Steps between members of one group spawn (keeps a Swarm visibly clustered, not stacked). */
 export const SWARM_SPACING_STEPS = 4;
 
@@ -99,6 +109,15 @@ export const TOWER_STATS: Record<TowerType, TowerStats> = {
   frost: { cost: 60, range: 100, damage: 1, fireRate: 1, area: true, slow: { factor: 0.5, seconds: 1.5 } },
   mortar: { cost: 80, range: 170, damage: 6, fireRate: 0.5, splash: 50, groundOnly: true },
   lance: { cost: 100, range: 260, damage: 30, fireRate: 0.4, armorPiercing: true },
+};
+
+/** One hand-written line per tower type, shown in the Tower guide and build menu tooltips. */
+export const TOWER_DESCRIPTIONS: Record<TowerType, string> = {
+  pulse: 'Cheap all-rounder that fires steady single shots.',
+  arc: 'Lightning that chains between nearby enemies; good against groups.',
+  frost: 'Hits every enemy in range and slows them down.',
+  mortar: 'Long-range shells that splash ground enemies.',
+  lance: 'Very long range, heavy hits that ignore armor.',
 };
 
 /** Highest tier; reaching it requires choosing a specialization. */
@@ -153,7 +172,7 @@ export const TOWER_TIERS: Record<TowerType, [TierData, TierData]> = {
 /** The 2 tier 3 specializations per tower type, in tower menu order. */
 export const SPECIALIZATIONS: Record<TowerType, [SpecializationData, SpecializationData]> = {
   pulse: [
-    { id: 'rapid', name: 'Rapid', description: 'Fires twice as fast', stats: { fireRate: 5, damage: 7 } },
+    { id: 'rapid', name: 'Rapid', description: 'Much faster, lighter shots', stats: { fireRate: 5, damage: 7 } },
     { id: 'heavy', name: 'Heavy', description: 'Big slow hits', stats: { damage: 22, fireRate: 1.5 } },
   ],
   arc: [
@@ -165,7 +184,7 @@ export const SPECIALIZATIONS: Record<TowerType, [SpecializationData, Specializat
     { id: 'shatter', name: 'Shatter', description: 'Pierces armor', stats: { damage: 6, armorPiercing: true } },
   ],
   mortar: [
-    { id: 'barrage', name: 'Barrage', description: 'Fires faster', stats: { fireRate: 1, damage: 12 } },
+    { id: 'barrage', name: 'Barrage', description: 'Fires twice as fast with harder shells', stats: { fireRate: 1, damage: 12 } },
     { id: 'siege', name: 'Siege', description: 'Huge blast radius', stats: { damage: 20, splash: 90 } },
   ],
   lance: [

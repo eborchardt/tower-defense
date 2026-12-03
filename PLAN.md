@@ -38,6 +38,7 @@ Vocabulary is defined in [GLOSSARY.md](GLOSSARY.md); architectural decisions are
   | T | Change targeting mode |
   | Space | Start the next wave |
   | F | Fast-forward (1x/2x/3x) |
+  | H | Open or close the Tower guide (pauses the run); also on the pause and main menus |
   | P | Pause |
   | Esc | Close the open menu or deselect; if nothing is open or selected, pause |
   | Tab | Step through towers |

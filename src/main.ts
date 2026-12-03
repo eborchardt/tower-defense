@@ -3,7 +3,7 @@ import type { MapData } from './sim';
 import { startLoop } from './game/loop';
 import { createPlayScene } from './game/play';
 import { SceneManager } from './game/scenes';
-import { endScreen, mainMenu, mapSelect, settingsScreen } from './game/screens';
+import { endScreen, guideScreen, mainMenu, mapSelect, settingsScreen } from './game/screens';
 import { loadBestStars, loadSettings, recordStars, saveBestStars, saveSettings } from './game/save';
 import { SCREEN } from './game/ui';
 import { audio } from './game/audio';
@@ -31,7 +31,8 @@ const unlockAudio = () => audio.unlock();
 window.addEventListener('pointerdown', unlockAudio);
 window.addEventListener('keydown', unlockAudio);
 
-const toMainMenu = () => scenes.go(mainMenu({ play: toMapSelect, settings: toSettings }));
+const toMainMenu = () => scenes.go(mainMenu({ play: toMapSelect, guide: toGuide, settings: toSettings }));
+const toGuide = () => scenes.go(guideScreen(toMainMenu));
 const toMapSelect = () => scenes.go(mapSelect(maps, () => bestStars, { start: play, back: toMainMenu }));
 const toSettings = () =>
   scenes.go(
@@ -65,7 +66,7 @@ function play(map: MapData) {
   );
 }
 
-const scenes = new SceneManager(mainMenu({ play: toMapSelect, settings: toSettings }));
+const scenes = new SceneManager(mainMenu({ play: toMapSelect, guide: toGuide, settings: toSettings }));
 
 function toScreen(e: MouseEvent) {
   const rect = canvas.getBoundingClientRect();

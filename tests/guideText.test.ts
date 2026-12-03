@@ -1,0 +1,110 @@
+import { describe, expect, it } from 'vitest';
+import {
+  ENEMY_STATS, MAX_TIER, SPECIALIZATIONS, TARGETING_MODES, TOWER_STATS, TOWER_TYPES, towerStats, upgradeCost,
+  type EnemyType, type TowerStats,
+} from '../src/sim';
+import {
+  enemySummary, specializationSummary, targetingText, tierChange, towerSummary, type TextLine,
+} from '../src/game/guideText';
+
+const value = (lines: TextLine[], label: string) => lines.find((l) => l.label === label)?.value;
+const num = (s: string | undefined) => Number(s?.match(/-?\d+(\.\d+)?/)?.[0]);
+
+/** The numbers a player reads should equal the effective stats. */
+function expectMatches(lines: TextLine[], s: TowerStats): void {
+  expect(num(value(lines, 'Damage'))).toBe(s.damage);
+  expect(num(value(lines, 'Shots/s'))).toBeCloseTo(s.fireRate, 2);
+  expect(num(value(lines, 'DPS'))).toBeCloseTo(s.damage * s.fireRate, 1);
+  expect(num(value(lines, 'Range'))).toBe(s.range);
+  if (s.chain) expect(value(lines, 'Chain')).toContain(String(s.chain.count));
+  if (s.slow) expect(value(lines, 'Slow')).toContain(`${Math.round((1 - s.slow.factor) * 100)}%`);
+  if (s.splash) expect(num(value(lines, 'Splash'))).toBe(s.splash);
+  expect(lines.some((l) => /ignores armor/i.test(l.value))).toBe(!!s.armorPiercing);
+  expect(lines.some((l) => l.warning && /can't hit flyers/i.test(l.value))).toBe(!!s.groundOnly);
+}
+
+describe('towerSummary', () => {
+  for (const type of TOWER_TYPES)
+    for (let tier = 1; tier <= MAX_TIER; tier++)
+      it(`${type} tier ${tier} matches its stats`, () => {
+        const t = towerSummary(type, tier);
+        expect(t.name.length).toBeGreaterThan(0);
+        expect(t.description.length).toBeGreaterThan(0);
+        expectMatches(t.lines, towerStats(type, tier));
+      });
+
+  it('build cost is the tier 1 cost', () => {
+    expect(towerSummary('pulse', 1).cost).toBe(50);
+    expect(towerSummary('lance', 1).cost).toBe(100);
+  });
+
+  it('only Mortar is marked as unable to hit Flyers', () => {
+    const marked = TOWER_TYPES.filter((t) => towerSummary(t, 1).lines.some((l) => l.warning));
+    expect(marked).toEqual(['mortar']);
+  });
+
+  it('labels range short/medium/long', () => {
+    expect(value(towerSummary('frost', 1).lines, 'Range')).toMatch(/short/);
+    expect(value(towerSummary('lance', 1).lines, 'Range')).toMatch(/long/);
+  });
+});
+
+describe('tierChange', () => {
+  for (const type of TOWER_TYPES)
+    for (let tier = 1; tier < MAX_TIER - 1; tier++)
+      it(`${type} ${tier} -> ${tier + 1} lists exactly the changed stats`, () => {
+        const c = tierChange(type, tier)!;
+        expect(c.cost).toBe(upgradeCost(type, tier));
+        const before = towerSummary(type, tier).lines;
+        const after = towerSummary(type, tier + 1).lines;
+        const changed = after.filter((l) => value(before, l.label) !== l.value).map((l) => l.label);
+        expect(c.lines.map((l) => l.label)).toEqual(changed);
+        for (const l of c.lines) expect(l.value).toBe(`${value(before, l.label) ?? '—'} → ${value(after, l.label)}`);
+      });
+
+  it('pulse tier 1 -> 2 is damage 4 -> 6, range 120 -> 130 for 40 credits', () => {
+    const c = tierChange('pulse', 1)!;
+    expect(c.cost).toBe(40);
+    expect(value(c.lines, 'Damage')).toBe('4 → 6');
+    expect(value(c.lines, 'Range')).toMatch(/^120.*→ 130/);
+  });
+
+  it('is null at the max tier', () => expect(tierChange('pulse', MAX_TIER)).toBeNull());
+});
+
+describe('specializationSummary', () => {
+  for (const type of TOWER_TYPES)
+    for (const s of SPECIALIZATIONS[type])
+      it(`${s.name} matches its stats and cost`, () => {
+        const sum = specializationSummary(type, s.id);
+        expect(sum.name).toBe(s.name);
+        expect(sum.description.length).toBeGreaterThan(0);
+        expect(sum.cost).toBe(upgradeCost(type, MAX_TIER - 1));
+        expectMatches(sum.lines, towerStats(type, MAX_TIER, s.id));
+        expect(sum.changes.length).toBeGreaterThan(0);
+        expect(sum.lines.some((l) => l.warning)).toBe(!!TOWER_STATS[type].groundOnly);
+      });
+});
+
+describe('enemySummary', () => {
+  for (const type of Object.keys(ENEMY_STATS) as EnemyType[])
+    it(`${type} shows health, speed, armor and flying`, () => {
+      const e = enemySummary(type);
+      const s = ENEMY_STATS[type];
+      expect(e.description.length).toBeGreaterThan(0);
+      expect(num(value(e.lines, 'Health'))).toBe(s.health);
+      expect(num(value(e.lines, 'Speed'))).toBe(s.speed);
+      expect(num(value(e.lines, 'Armor'))).toBe(s.armor);
+      expect(value(e.lines, 'Flies')).toBe(s.flying ? 'Yes' : 'No');
+    });
+});
+
+describe('targetingText', () => {
+  it('describes the current mode and names the next one in cycle order', () => {
+    TARGETING_MODES.forEach((m, i) => {
+      const t = targetingText(m);
+      expect(t.current.value.length).toBeGreaterThan(0);
+      expect(t.next.label.toLowerCase()).toContain(TARGETING_MODES[(i + 1) % TARGETING_MODES.length]);
+    });
+  });
+});
