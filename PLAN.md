@@ -47,7 +47,7 @@ Vocabulary is defined in [GLOSSARY.md](GLOSSARY.md); architectural decisions are
 - HUD: a top bar with lives, credits, wave X/20, and score; a bottom-right panel for the selected tower; floating numbers for damage and credits; options for screen shake and reduced motion.
 - Stars (won runs only): 3 stars at 18–20 lives left, 2 at 10–17, 1 at 1–9.
 - Screens: main menu, map select with stars, settings, pause, and the end of a run.
-- Audio: WebAudio-generated sound effects, one ambient music loop, and volume sliders.
+- Audio: WebAudio-generated sound effects, one generated chillhop track, and volume sliders.
 - Saves: stars and settings go in localStorage; runs in progress are not saved.
 - Tests: Vitest unit tests for the economy, tiers, targeting, and wave generation, plus a headless auto-play balance check.
 

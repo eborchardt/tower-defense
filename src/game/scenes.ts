@@ -1,3 +1,4 @@
+import type { Intensity } from './music';
 // Scene manager: exactly one scene is active; main.ts routes loop ticks and input to it.
 
 export interface Point {
@@ -19,6 +20,8 @@ export interface Scene {
   step?(): void;
   /** Steps per real-time step; 0 = paused. Defaults to 0 (menus don't step). */
   speed?(): number;
+  /** The music for this scene: drum intensity and whether it is muffled (paused). Absent means calm, unmuffled. */
+  music?(): { intensity: Intensity; muffled: boolean };
   /** A click or a tap, in map units; in the Mobile view `ui` is the same point in UI units; `touch` is true for a tap, which gets extra reach on menu options. */
   click?(p: Point, touch?: boolean, ui?: Point): void;
   /** Mouse position, or null once it leaves. With `touch`, the point a finger is held at (null once lifted):

@@ -1,9 +1,10 @@
-// WebAudio sound: synthesized effects for cues and one ambient music loop. All sound is generated, no assets.
+// WebAudio sound: synthesized effects for cues and one generated chillhop track (notes from ./music). All sound is generated, no assets.
 // The AudioContext is created lazily on the first user gesture (browsers block audio before that).
 // Verified by hand, not by tests. Never imported by the Simulation.
 import type { Cue } from './cues';
 import type { Settings } from './save';
 import { effectiveVolumes } from './volume';
+import { BEATS_PER_BAR, BPM, TRACK_SEED, composeBar, type Intensity, type Note } from './music';
 
 type Voice = { wave: OscillatorType; from: number; to: number; dur: number; gain: number; noise?: boolean };
 
@@ -40,14 +41,14 @@ const VOICES: Record<Exclude<Cue, `fire:${string}`>, Voice[]> = {
   waveStart: [{ wave: 'sawtooth', from: 200, to: 400, dur: 0.3, gain: 0.15 }],
 };
 
-// Ambient loop: four chords, each LOOP_CHORD s, as summed sines with a periodic envelope so the loop seam is silent-free and click-free.
-const LOOP_CHORD = 4;
-const CHORDS = [
-  [110, 164.81, 220, 261.63],
-  [87.31, 130.81, 174.61, 220],
-  [98, 146.83, 196, 246.94],
-  [82.41, 123.47, 164.81, 207.65],
-];
+const BEAT = 60 / BPM;
+const BAR = BEAT * BEATS_PER_BAR;
+/** How far ahead notes are scheduled, and how often the scheduler runs. */
+const LOOKAHEAD = 0.4;
+const TICK_MS = 100;
+const CUTOFF = 2200;
+const CUTOFF_PAUSED = 600;
+const midiHz = (m: number) => 440 * 2 ** ((m - 69) / 12);
 
 class AudioEngine {
   private ctx: AudioContext | null = null;
@@ -55,6 +56,11 @@ class AudioEngine {
   private music!: GainNode;
   private volumes: Pick<Settings, 'sfxVolume' | 'musicVolume'> = { sfxVolume: 0.8, musicVolume: 0.5 };
   private noise!: AudioBuffer;
+  private lowpass!: BiquadFilterNode;
+  private intensity: Intensity = 'calm';
+  private muffled = false;
+  private bar = 0;
+  private nextBarAt = 0;
 
   /** Call from a user gesture; creates the context and starts the music loop once. */
   unlock() {
@@ -73,11 +79,30 @@ class AudioEngine {
     const d = this.noise.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     this.applyVolumes();
-    const src = ctx.createBufferSource();
-    src.buffer = this.musicBuffer(ctx);
-    src.loop = true; // buffer length is an exact loop period: seamless
-    src.connect(this.music);
-    src.start();
+    this.lowpass = ctx.createBiquadFilter();
+    this.lowpass.type = 'lowpass';
+    this.lowpass.frequency.value = CUTOFF;
+    this.lowpass.Q.value = 0.5;
+    this.lowpass.connect(this.music);
+    this.nextBarAt = ctx.currentTime + 0.1;
+    setInterval(() => this.schedule(), TICK_MS);
+    // Hidden tab: suspend, and on return restart scheduling from now rather than catching up.
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) void ctx.suspend();
+      else void ctx.resume().then(() => (this.nextBarAt = Math.max(this.nextBarAt, ctx.currentTime + 0.05)));
+    });
+  }
+
+  /** Drums play in 'wave'; takes effect from the next bar. */
+  setIntensity(i: Intensity) {
+    this.intensity = i;
+  }
+
+  /** Muffles the music (lower cutoff) while the run is paused or an overlay is over it. */
+  setMuffled(m: boolean) {
+    if (m === this.muffled) return;
+    this.muffled = m;
+    if (this.ctx) this.lowpass.frequency.setTargetAtTime(m ? CUTOFF_PAUSED : CUTOFF, this.ctx.currentTime, 0.4);
   }
 
   /** Applies the settings' effective volumes (zero while muted). */
@@ -133,22 +158,99 @@ class AudioEngine {
     }
   }
 
-  private musicBuffer(ctx: AudioContext): AudioBuffer {
-    const rate = ctx.sampleRate;
-    const chordSamples = Math.round(LOOP_CHORD * rate);
-    const buf = ctx.createBuffer(1, chordSamples * CHORDS.length, rate);
-    const out = buf.getChannelData(0);
-    for (let c = 0; c < CHORDS.length; c++) {
-      // Each chord rings over two slots (wrapping), crossfading with the next, so the buffer end flows into its start.
-      for (let i = 0; i < chordSamples * 2; i++) {
-        const tt = i / rate;
-        const env = Math.sin((Math.PI * i) / (chordSamples * 2)) ** 2;
-        let s = 0;
-        for (const f of CHORDS[c]) s += Math.sin(2 * Math.PI * f * tt) + 0.3 * Math.sin(4 * Math.PI * f * tt + 1);
-        out[(c * chordSamples + i) % out.length] += (s / CHORDS[c].length) * env * 0.25;
+  private schedule() {
+    const ctx = this.ctx;
+    if (!ctx || ctx.state !== 'running') return;
+    if (this.nextBarAt < ctx.currentTime) this.nextBarAt = ctx.currentTime + 0.05; // missed bars are skipped, never caught up
+    while (this.nextBarAt < ctx.currentTime + LOOKAHEAD) {
+      for (const n of composeBar(this.bar, TRACK_SEED, this.intensity)) this.note(ctx, n, this.nextBarAt + n.start * BEAT);
+      this.crackle(ctx, this.nextBarAt);
+      this.bar++;
+      this.nextBarAt += BAR;
+    }
+  }
+
+  private env(ctx: AudioContext, t: number, peak: number, attack: number, hold: number, release: number): GainNode {
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(peak, t + attack);
+    g.gain.setValueAtTime(peak, t + Math.max(attack, hold));
+    g.gain.setTargetAtTime(0, t + Math.max(attack, hold), release / 3);
+    g.connect(this.lowpass);
+    return g;
+  }
+
+  private osc(ctx: AudioContext, type: OscillatorType, hz: number, out: AudioNode, t: number, end: number, detune = 0) {
+    const o = ctx.createOscillator();
+    o.type = type;
+    o.frequency.value = hz;
+    o.detune.value = detune;
+    o.connect(out);
+    o.start(t);
+    o.stop(end);
+    return o;
+  }
+
+  private noiseBurst(ctx: AudioContext, t: number, dur: number, filter: BiquadFilterType, hz: number, gain: number) {
+    const src = ctx.createBufferSource();
+    src.buffer = this.noise;
+    const f = ctx.createBiquadFilter();
+    f.type = filter;
+    f.frequency.value = hz;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(gain, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    src.connect(f).connect(g).connect(this.lowpass);
+    src.start(t, Math.random() * 0.3);
+    src.stop(t + dur + 0.02);
+  }
+
+  private note(ctx: AudioContext, n: Note, t: number) {
+    const len = n.length * BEAT;
+    const v = n.velocity;
+    switch (n.instrument) {
+      case 'kick': {
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.7 * v, t);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.35);
+        g.connect(this.lowpass);
+        const o = this.osc(ctx, 'sine', 110, g, t, t + 0.4);
+        o.frequency.setValueAtTime(110, t);
+        o.frequency.exponentialRampToValueAtTime(45, t + 0.12);
+        break;
+      }
+      case 'snare':
+        this.noiseBurst(ctx, t, 0.18, 'bandpass', 1800, 0.25 * v);
+        break;
+      case 'hat':
+        this.noiseBurst(ctx, t, 0.05, 'highpass', 7000, 0.12 * v);
+        break;
+      case 'bass': {
+        const g = this.env(ctx, t, 0.35 * v, 0.03, len * 0.8, 0.15);
+        this.osc(ctx, 'sine', midiHz(n.pitch), g, t, t + len + 0.3);
+        break;
+      }
+      case 'keys': {
+        // Soft electric piano: detuned triangle pair plus a quiet sine octave, slow attack and long release.
+        const g = this.env(ctx, t, 0.05 * v, 0.08, len * 0.7, 0.6);
+        const end = t + len + 0.8;
+        this.osc(ctx, 'triangle', midiHz(n.pitch), g, t, end, -6);
+        this.osc(ctx, 'triangle', midiHz(n.pitch), g, t, end, 6);
+        this.osc(ctx, 'sine', midiHz(n.pitch + 12), g, t, end);
+        break;
+      }
+      case 'melody': {
+        const g = this.env(ctx, t, 0.07 * v, 0.03, len * 0.5, 0.3);
+        this.osc(ctx, 'sine', midiHz(n.pitch), g, t, t + len + 0.4);
+        break;
       }
     }
-    return buf;
+  }
+
+  /** Faint vinyl crackle: a few sparse, soft clicks across the bar. */
+  private crackle(ctx: AudioContext, t: number) {
+    const clicks = 4 + Math.floor(Math.random() * 6);
+    for (let i = 0; i < clicks; i++) this.noiseBurst(ctx, t + Math.random() * BAR, 0.004, 'highpass', 3000, 0.02 + Math.random() * 0.03);
   }
 }
 
