@@ -112,3 +112,7 @@ _Avoid_: Radial menu, build wheel
 **Tower menu**:
 The menu that opens on a built tower, for upgrading, choosing a specialization, changing the targeting mode or selling it.
 _Avoid_: Radial menu, context menu
+
+**Tower guide**:
+The in-game reference screen that explains every tower, its tiers and specializations, and the enemy types.
+_Avoid_: Help menu, manual, encyclopedia
