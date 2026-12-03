@@ -47,19 +47,30 @@ export function mapSelect(maps: MapData[], best: () => BestStars, nav: { start: 
 }
 
 export function settingsScreen(settings: Settings, change: (s: Settings) => void, saved: () => boolean, back: () => void): Scene {
-  const step = (k: keyof Settings, d: number) => () =>
+  type Volume = 'sfxVolume' | 'musicVolume';
+  type Toggle = 'screenShake' | 'reducedMotion';
+  const step = (k: Volume, d: number) => () =>
     change({ ...settings, [k]: Math.round(Math.min(1, Math.max(0, settings[k] + d)) * 10) / 10 });
-  const rows: Array<[string, keyof Settings]> = [
+  const rows: Array<[string, Volume]> = [
     ['SFX volume', 'sfxVolume'],
     ['Music volume', 'musicVolume'],
   ];
+  const toggles: Array<[string, Toggle]> = [
+    ['Screen shake', 'screenShake'],
+    ['Reduced motion', 'reducedMotion'],
+  ];
   const cx = SCREEN.width / 2;
   const buttons = () => [
+    ...toggles.map(([, k], i) => ({
+      label: settings[k] ? 'On' : 'Off',
+      x: cx + 60, y: 250 + (rows.length + i) * 70, w: 192, h: 52,
+      onClick: () => change({ ...settings, [k]: !settings[k] }),
+    })),
     ...rows.flatMap(([, k], i) => [
-      { label: '−', x: cx + 60, y: 250 + i * 80, w: 52, h: 52, onClick: step(k, -0.1) },
-      { label: '+', x: cx + 200, y: 250 + i * 80, w: 52, h: 52, onClick: step(k, 0.1) },
+      { label: '−', x: cx + 60, y: 250 + i * 70, w: 52, h: 52, onClick: step(k, -0.1) },
+      { label: '+', x: cx + 200, y: 250 + i * 70, w: 52, h: 52, onClick: step(k, 0.1) },
     ]),
-    ...column([{ label: 'Back', onClick: back }], 460),
+    ...column([{ label: 'Back', onClick: back }], 540),
   ];
   return menuScene(
     (ctx) => {
@@ -67,19 +78,21 @@ export function settingsScreen(settings: Settings, change: (s: Settings) => void
       ctx.font = '600 22px Inter, system-ui, sans-serif';
       ctx.textBaseline = 'middle';
       rows.forEach(([label, k], i) => {
-        const y = 276 + i * 80;
+        const y = 276 + i * 70;
         ctx.fillStyle = '#e2e8f0';
         ctx.textAlign = 'right';
         ctx.fillText(label, cx + 20, y);
         ctx.textAlign = 'center';
         ctx.fillText(`${Math.round(settings[k] * 100)}%`, cx + 156, y);
       });
+      ctx.textAlign = 'right';
+      toggles.forEach(([label], i) => ctx.fillText(label, cx + 20, 276 + (rows.length + i) * 70));
       ctx.textBaseline = 'alphabetic';
       if (!saved()) {
         ctx.fillStyle = '#fbbf24';
         ctx.font = '400 16px Inter, system-ui, sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText('Settings could not be saved; they will reset when you reload.', cx, 560);
+        ctx.fillText('Settings could not be saved; they will reset when you reload.', cx, 640);
       }
     },
     buttons,

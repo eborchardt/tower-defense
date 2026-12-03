@@ -52,7 +52,7 @@ class AudioEngine {
   private ctx: AudioContext | null = null;
   private sfx!: GainNode;
   private music!: GainNode;
-  private volumes: Settings = { sfxVolume: 0.8, musicVolume: 0.5 };
+  private volumes: Pick<Settings, 'sfxVolume' | 'musicVolume'> = { sfxVolume: 0.8, musicVolume: 0.5 };
   private noise!: AudioBuffer;
 
   /** Call from a user gesture; creates the context and starts the music loop once. */

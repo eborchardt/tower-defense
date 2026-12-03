@@ -1,0 +1,28 @@
+import { describe, expect, it } from 'vitest';
+import { fxFor } from '../src/game/fx';
+import type { SimEvent } from '../src/sim';
+
+const shot = { type: 'shot', towerId: 1, tower: 'pulse', enemyId: 2, damage: 4, from: { x: 0, y: 0 }, to: { x: 10, y: 20 } } as SimEvent;
+const defeat = { type: 'defeat', enemyId: 2, enemy: 'grunt', credits: 5, score: 10, x: 30, y: 40 } as SimEvent;
+const leak = { type: 'leak', enemyId: 3, enemy: 'grunt', livesLost: 1, lives: 19 } as SimEvent;
+const on = { screenShake: true, reducedMotion: false };
+
+describe('fxFor', () => {
+  it('floats damage numbers at the hit and credit numbers at the defeat', () => {
+    const nums = fxFor([shot, defeat], on).filter((f) => f.kind === 'number');
+    expect(nums).toEqual([
+      expect.objectContaining({ x: 10, y: 20, text: '4' }),
+      expect.objectContaining({ x: 30, y: 40, text: '+5' }),
+    ]);
+  });
+  it('bursts particles on hits and defeats, fewer with reduced motion', () => {
+    const count = (o: typeof on) =>
+      fxFor([shot, defeat], o).reduce((n, f) => n + (f.kind === 'burst' ? f.count : 0), 0);
+    expect(count(on)).toBeGreaterThan(0);
+    expect(count({ ...on, reducedMotion: true })).toBeLessThan(count(on));
+  });
+  it('shakes the screen on a leak only when screen shake is on', () => {
+    expect(fxFor([leak], on).some((f) => f.kind === 'shake')).toBe(true);
+    expect(fxFor([leak], { ...on, screenShake: false }).some((f) => f.kind === 'shake')).toBe(false);
+  });
+});
