@@ -133,17 +133,17 @@ class AudioEngine {
 
   private musicBuffer(ctx: AudioContext): AudioBuffer {
     const rate = ctx.sampleRate;
-    const per = Math.round(LOOP_CHORD * rate);
-    const buf = ctx.createBuffer(1, per * CHORDS.length, rate);
+    const chordSamples = Math.round(LOOP_CHORD * rate);
+    const buf = ctx.createBuffer(1, chordSamples * CHORDS.length, rate);
     const out = buf.getChannelData(0);
     for (let c = 0; c < CHORDS.length; c++) {
       // Each chord rings over two slots (wrapping), crossfading with the next, so the buffer end flows into its start.
-      for (let i = 0; i < per * 2; i++) {
+      for (let i = 0; i < chordSamples * 2; i++) {
         const tt = i / rate;
-        const env = Math.sin((Math.PI * i) / (per * 2)) ** 2;
+        const env = Math.sin((Math.PI * i) / (chordSamples * 2)) ** 2;
         let s = 0;
         for (const f of CHORDS[c]) s += Math.sin(2 * Math.PI * f * tt) + 0.3 * Math.sin(4 * Math.PI * f * tt + 1);
-        out[(c * per + i) % out.length] += (s / CHORDS[c].length) * env * 0.25;
+        out[(c * chordSamples + i) % out.length] += (s / CHORDS[c].length) * env * 0.25;
       }
     }
     return buf;

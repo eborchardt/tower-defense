@@ -1,9 +1,9 @@
 // The in-run scene: board input, rendering and the pause overlay. Calls onEnd once the run is won or lost.
 import { createRun, MAX_TIER, nextSpeed, SPECIALIZATIONS, TOWER_TYPES } from '../sim';
-import type { MapData, Run, Speed, TowerType } from '../sim';
+import type { MapData, Point, Run, Speed, TowerType } from '../sim';
 import { drawEnemies, drawMap, drawTopBar, drawTowers, PAD_RADIUS, ShotFx } from './render';
 import { drawRange, drawTowerPanel } from './selection';
-import { drawRadial, drawTowerMenu, radialSlotAt, towerSlotAt, towerSlots, type RadialMenu, type TowerAction, type TowerMenu } from './radial';
+import { drawRadial, drawTowerMenu, radialOptionAt, towerOptionAt, towerOptions, type RadialMenu, type TowerAction, type TowerMenu } from './radial';
 import type { Scene } from './scenes';
 import { audio } from './audio';
 import { cuesFor } from './cues';
@@ -27,7 +27,7 @@ export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
   let radial: RadialMenu | null = null;
   let towerMenu: TowerMenu | null = null;
   let selectedId: number | null = null;
-  let hover: { x: number; y: number } | null = null;
+  let hover: Point | null = null;
   let paused = false;
   let speed: Speed = 1;
   let ended = false;
@@ -41,7 +41,7 @@ export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
     300,
   );
 
-  const padAt = (p: { x: number; y: number }) =>
+  const padAt = (p: Point) =>
     run.snapshot().pads.find((pad) => Math.hypot(pad.x - p.x, pad.y - p.y) <= PAD_RADIUS);
   const tryBuild = (padIndex: number, type: TowerType) => {
     if (run.build(padIndex, type).ok) {
@@ -91,19 +91,19 @@ export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
         return;
       }
       if (radial) {
-        const slot = radialSlotAt(radial, p);
-        if (slot) {
-          picked = slot;
-          tryBuild(radial.padIndex, slot);
+        const option = radialOptionAt(radial, p);
+        if (option) {
+          picked = option;
+          tryBuild(radial.padIndex, option);
           return;
         }
         radial = null;
       }
       if (towerMenu) {
         const t = run.snapshot().towers.find((x) => x.id === towerMenu!.towerId);
-        const slot = t && towerSlotAt(towerSlots(towerMenu, t, run.snapshot().credits), p);
-        if (slot) {
-          if (slot.enabled) towerAct(towerMenu.towerId, slot.action);
+        const option = t && towerOptionAt(towerOptions(towerMenu, t, run.snapshot().credits), p);
+        if (option) {
+          if (option.enabled) towerAct(towerMenu.towerId, option.action);
           else audio.play('error');
           return;
         }
@@ -189,7 +189,7 @@ export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
       }
       const menuT = towerMenu && run.snapshot().towers.find((t) => t.id === towerMenu!.towerId);
       if (towerMenu && !menuT) towerMenu = null;
-      if (towerMenu && menuT) drawTowerMenu(ctx, towerMenu, towerSlots(towerMenu, menuT, run.snapshot().credits), hover);
+      if (towerMenu && menuT) drawTowerMenu(ctx, towerMenu, towerOptions(towerMenu, menuT, run.snapshot().credits), hover);
       if (radial) drawRadial(ctx, radial, run.snapshot().credits, picked, hover);
       drawTopBar(ctx, run, speed);
       if (paused) {

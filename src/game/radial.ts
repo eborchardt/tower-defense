@@ -1,10 +1,23 @@
-// Radial menus. Build menu: opens on an empty pad, one slot per tower type with its cost; unaffordable slots are greyed.
+// Radial menus. Build menu: opens on an empty pad, one option per tower type with its cost; unaffordable options are greyed.
 // Tower menu (bottom of file): opens on a built tower.
-import { MAX_TIER, SPECIALIZATIONS, TOWER_STATS, TOWER_TYPES, type Specialization, type TowerSnapshot, type TowerType } from '../sim';
+import { MAX_TIER, SPECIALIZATIONS, TOWER_STATS, TOWER_TYPES, type Point, type Specialization, type TowerSnapshot, type TowerType } from '../sim';
 import { TOWER_COLORS, towerShape } from './render';
 
 export const RADIAL_RADIUS = 62;
-const SLOT_RADIUS = 22;
+const OPTION_RADIUS = 22;
+
+/** Translucent disc behind a menu's ring of options. */
+function drawBackdrop(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+  ctx.beginPath();
+  ctx.arc(x, y, RADIAL_RADIUS + OPTION_RADIUS + 6, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.55)';
+  ctx.fill();
+}
+
+/** Is point p over the option centred at o? */
+function over(o: Point, p: Point | null): boolean {
+  return !!p && Math.hypot(o.x - p.x, o.y - p.y) <= OPTION_RADIUS;
+}
 
 export interface RadialMenu {
   padIndex: number;
@@ -12,54 +25,51 @@ export interface RadialMenu {
   y: number;
 }
 
-/** Slot centres, starting at the top and going clockwise (matches keys 1-5). */
-export function radialSlots(m: RadialMenu): Array<{ type: TowerType; x: number; y: number }> {
+/** Option centres, starting at the top and going clockwise (matches keys 1-5). */
+export function radialOptions(m: RadialMenu): Array<{ type: TowerType; x: number; y: number }> {
   return TOWER_TYPES.map((type, i) => {
     const a = -Math.PI / 2 + (i / TOWER_TYPES.length) * Math.PI * 2;
     return { type, x: m.x + RADIAL_RADIUS * Math.cos(a), y: m.y + RADIAL_RADIUS * Math.sin(a) };
   });
 }
 
-export function radialSlotAt(m: RadialMenu, p: { x: number; y: number }): TowerType | null {
-  return radialSlots(m).find((s) => Math.hypot(s.x - p.x, s.y - p.y) <= SLOT_RADIUS)?.type ?? null;
+export function radialOptionAt(m: RadialMenu, p: Point): TowerType | null {
+  return radialOptions(m).find((o) => over(o, p))?.type ?? null;
 }
 
 export function drawRadial(
-  ctx: CanvasRenderingContext2D, m: RadialMenu, credits: number, picked: TowerType, hover: { x: number; y: number } | null,
+  ctx: CanvasRenderingContext2D, m: RadialMenu, credits: number, picked: TowerType, hover: Point | null,
 ): void {
   ctx.save();
-  ctx.beginPath();
-  ctx.arc(m.x, m.y, RADIAL_RADIUS + SLOT_RADIUS + 6, 0, Math.PI * 2);
-  ctx.fillStyle = 'rgba(15, 23, 42, 0.55)';
-  ctx.fill();
+  drawBackdrop(ctx, m.x, m.y);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  radialSlots(m).forEach((s, i) => {
-    const cost = TOWER_STATS[s.type].cost;
+  radialOptions(m).forEach((o, i) => {
+    const cost = TOWER_STATS[o.type].cost;
     const affordable = credits >= cost;
-    const hot = hover && Math.hypot(s.x - hover.x, s.y - hover.y) <= SLOT_RADIUS;
+    const hot = over(o, hover);
     ctx.globalAlpha = affordable ? 1 : 0.35;
     ctx.beginPath();
-    ctx.arc(s.x, s.y, SLOT_RADIUS, 0, Math.PI * 2);
+    ctx.arc(o.x, o.y, OPTION_RADIUS, 0, Math.PI * 2);
     ctx.fillStyle = hot && affordable ? 'rgba(148,163,184,0.35)' : 'rgba(30,41,59,0.9)';
     ctx.fill();
-    ctx.strokeStyle = s.type === picked ? '#e2e8f0' : 'rgba(148,163,184,0.6)';
-    ctx.lineWidth = s.type === picked ? 2.5 : 1.5;
+    ctx.strokeStyle = o.type === picked ? '#e2e8f0' : 'rgba(148,163,184,0.6)';
+    ctx.lineWidth = o.type === picked ? 2.5 : 1.5;
     ctx.stroke();
-    towerShape(ctx, s.type, s.x, s.y - 4, 9);
-    ctx.fillStyle = affordable ? TOWER_COLORS[s.type] : '#64748b';
+    towerShape(ctx, o.type, o.x, o.y - 4, 9);
+    ctx.fillStyle = affordable ? TOWER_COLORS[o.type] : '#64748b';
     ctx.fill();
     ctx.fillStyle = '#e2e8f0';
     ctx.font = '600 11px system-ui, sans-serif';
-    ctx.fillText(`${cost}`, s.x, s.y + 12);
+    ctx.fillText(`${cost}`, o.x, o.y + 12);
     ctx.font = '600 10px system-ui, sans-serif';
     ctx.fillStyle = '#94a3b8';
-    ctx.fillText(`${i + 1}`, s.x + SLOT_RADIUS - 4, s.y - SLOT_RADIUS + 4);
+    ctx.fillText(`${i + 1}`, o.x + OPTION_RADIUS - 4, o.y - OPTION_RADIUS + 4);
   });
   ctx.restore();
 }
 
-// Tower radial menu: upgrade (or, going to tier 3, one slot per specialization), targeting, sell.
+// Tower radial menu: upgrade (or, going to tier 3, one option per specialization), targeting, sell.
 export type TowerAction =
   | { kind: 'upgrade' }
   | { kind: 'specialize'; specialization: Specialization }
@@ -72,7 +82,7 @@ export interface TowerMenu {
   y: number;
 }
 
-export interface TowerSlot {
+export interface TowerOption {
   action: TowerAction;
   label: string;
   detail: string;
@@ -83,9 +93,9 @@ export interface TowerSlot {
 
 const TARGETING_SHORT = { first: 'First', last: 'Last', strongest: 'Strong', closest: 'Close' } as const;
 
-export function towerSlots(m: TowerMenu, t: TowerSnapshot, credits: number): TowerSlot[] {
+export function towerOptions(m: TowerMenu, t: TowerSnapshot, credits: number): TowerOption[] {
   const cost = t.upgradeCost;
-  const items: Array<Omit<TowerSlot, 'x' | 'y'>> = [];
+  const items: Array<Omit<TowerOption, 'x' | 'y'>> = [];
   if (cost === null) items.push({ action: { kind: 'upgrade' }, label: 'Max', detail: `T${t.tier}`, enabled: false });
   else if (t.tier + 1 === MAX_TIER) {
     for (const s of SPECIALIZATIONS[t.type]) {
@@ -100,33 +110,30 @@ export function towerSlots(m: TowerMenu, t: TowerSnapshot, credits: number): Tow
   });
 }
 
-export function towerSlotAt(slots: TowerSlot[], p: { x: number; y: number }): TowerSlot | null {
-  return slots.find((s) => Math.hypot(s.x - p.x, s.y - p.y) <= SLOT_RADIUS) ?? null;
+export function towerOptionAt(options: TowerOption[], p: Point): TowerOption | null {
+  return options.find((o) => over(o, p)) ?? null;
 }
 
-export function drawTowerMenu(ctx: CanvasRenderingContext2D, m: TowerMenu, slots: TowerSlot[], hover: { x: number; y: number } | null): void {
+export function drawTowerMenu(ctx: CanvasRenderingContext2D, m: TowerMenu, options: TowerOption[], hover: Point | null): void {
   ctx.save();
-  ctx.beginPath();
-  ctx.arc(m.x, m.y, RADIAL_RADIUS + SLOT_RADIUS + 6, 0, Math.PI * 2);
-  ctx.fillStyle = 'rgba(15, 23, 42, 0.55)';
-  ctx.fill();
+  drawBackdrop(ctx, m.x, m.y);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  for (const s of slots) {
-    const hot = hover && Math.hypot(s.x - hover.x, s.y - hover.y) <= SLOT_RADIUS;
-    ctx.globalAlpha = s.enabled ? 1 : 0.35;
+  for (const o of options) {
+    const hot = over(o, hover);
+    ctx.globalAlpha = o.enabled ? 1 : 0.35;
     ctx.beginPath();
-    ctx.arc(s.x, s.y, SLOT_RADIUS, 0, Math.PI * 2);
-    ctx.fillStyle = hot && s.enabled ? 'rgba(148,163,184,0.35)' : 'rgba(30,41,59,0.9)';
+    ctx.arc(o.x, o.y, OPTION_RADIUS, 0, Math.PI * 2);
+    ctx.fillStyle = hot && o.enabled ? 'rgba(148,163,184,0.35)' : 'rgba(30,41,59,0.9)';
     ctx.fill();
-    ctx.strokeStyle = s.action.kind === 'specialize' ? '#facc15' : 'rgba(148,163,184,0.6)';
+    ctx.strokeStyle = o.action.kind === 'specialize' ? '#facc15' : 'rgba(148,163,184,0.6)';
     ctx.lineWidth = 1.5;
     ctx.stroke();
     ctx.fillStyle = '#e2e8f0';
     ctx.font = '600 10px system-ui, sans-serif';
-    ctx.fillText(s.label, s.x, s.y - 5);
+    ctx.fillText(o.label, o.x, o.y - 5);
     ctx.fillStyle = '#94a3b8';
-    ctx.fillText(s.detail, s.x, s.y + 8);
+    ctx.fillText(o.detail, o.x, o.y + 8);
   }
   ctx.restore();
 }
