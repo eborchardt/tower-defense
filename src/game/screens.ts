@@ -2,7 +2,10 @@
 import type { MapData, Run } from '../sim';
 import type { Point, Scene } from './scenes';
 import type { BestStars, Settings } from './save';
-import { column, clickButtons, drawBackdrop, drawButtons, drawTitle, SCREEN, starText } from './ui';
+import { column, clickButtons, drawBackdrop, drawButtons, drawTitle, hit, isKey, SCREEN, starText } from './ui';
+import { drawIconButton } from './render';
+import { drawButtonTooltip } from './tooltip';
+import { topBarButtons } from './topBar';
 import type { Button } from './ui';
 
 /** A static screen: a backdrop, some text, and buttons; Esc triggers onBack if given. */
@@ -22,7 +25,7 @@ function menuScene(draw: (ctx: CanvasRenderingContext2D) => void, buttons: () =>
   };
 }
 
-export function mainMenu(nav: { play: () => void; guide: () => void; settings: () => void }): Scene {
+export function mainMenu(nav: { play: () => void; guide: () => void; settings: () => void; muted: () => boolean; toggleMute: () => void }): Scene {
   const buttons = column(
     [
       { label: 'Play', onClick: nav.play },
@@ -31,7 +34,29 @@ export function mainMenu(nav: { play: () => void; guide: () => void; settings: (
     ],
     330,
   );
-  return menuScene((ctx) => drawTitle(ctx, 'Tower Defense', 220, 64, '#a78bfa'), () => buttons);
+  // Mute in the top-right corner, where the top bar's mute button sits in a run.
+  const mute = topBarButtons().find((b) => b.id === 'mute')!;
+  const corner = { ...mute, x: SCREEN.width - 8 - mute.w, y: 8 };
+  const inner = menuScene((ctx) => drawTitle(ctx, 'Tower Defense', 220, 64, '#a78bfa'), () => buttons);
+  let hover: Point | null = null;
+  const over = () => !!hover && hit({ ...corner, label: '', onClick: nav.toggleMute }, hover);
+  return {
+    render(ctx) {
+      inner.render(ctx);
+      drawIconButton(ctx, corner, nav.muted() ? 'muted' : 'mute', over());
+      if (over()) drawButtonTooltip(ctx, corner, nav.muted() ? 'Unmute (M)' : 'Mute (M)');
+    },
+    click: (p) => {
+      if (!clickButtons([{ ...corner, label: '', onClick: nav.toggleMute }], p)) inner.click?.(p);
+    },
+    move: (p) => {
+      hover = p;
+      inner.move?.(p);
+    },
+    key: (e) => {
+      if (isKey(e, 'm')) nav.toggleMute();
+    },
+  };
 }
 
 export function mapSelect(maps: MapData[], best: () => BestStars, nav: { start: (m: MapData) => void; back: () => void }): Scene {
@@ -47,39 +72,45 @@ export function mapSelect(maps: MapData[], best: () => BestStars, nav: { start: 
   return menuScene((ctx) => drawTitle(ctx, 'Select a map', 150), buttons, nav.back);
 }
 
-export function settingsScreen(settings: Settings, change: (s: Settings) => void, saved: () => boolean, back: () => void): Scene {
+/** The settings screen; reads the live settings each frame so every place that changes them agrees. */
+export function settingsScreen(get: () => Settings, change: (s: Settings) => void, saved: () => boolean, back: () => void): Scene {
   type Volume = 'sfxVolume' | 'musicVolume';
-  type Toggle = 'screenShake' | 'reducedMotion';
-  const step = (k: Volume, d: number) => () =>
+  type Toggle = 'muted' | 'screenShake' | 'reducedMotion';
+  const step = (k: Volume, d: number) => () => {
+    const settings = get();
     change({ ...settings, [k]: Math.round(Math.min(1, Math.max(0, settings[k] + d)) * 10) / 10 });
+  };
   const rows: Array<[string, Volume]> = [
     ['SFX volume', 'sfxVolume'],
     ['Music volume', 'musicVolume'],
   ];
   const toggles: Array<[string, Toggle]> = [
+    ['Mute', 'muted'],
     ['Screen shake', 'screenShake'],
     ['Reduced motion', 'reducedMotion'],
   ];
   const cx = SCREEN.width / 2;
+  const TOP = 220;
   const buttons = () => [
     ...toggles.map(([, k], i) => ({
-      label: settings[k] ? 'On' : 'Off',
-      x: cx + 60, y: 250 + (rows.length + i) * 70, w: 192, h: 52,
-      onClick: () => change({ ...settings, [k]: !settings[k] }),
+      label: get()[k] ? 'On' : 'Off',
+      x: cx + 60, y: TOP + (rows.length + i) * 66, w: 192, h: 52,
+      onClick: () => change({ ...get(), [k]: !get()[k] }),
     })),
     ...rows.flatMap(([, k], i) => [
-      { label: '−', x: cx + 60, y: 250 + i * 70, w: 52, h: 52, onClick: step(k, -0.1) },
-      { label: '+', x: cx + 200, y: 250 + i * 70, w: 52, h: 52, onClick: step(k, 0.1) },
+      { label: '−', x: cx + 60, y: TOP + i * 66, w: 52, h: 52, onClick: step(k, -0.1) },
+      { label: '+', x: cx + 200, y: TOP + i * 66, w: 52, h: 52, onClick: step(k, 0.1) },
     ]),
-    ...column([{ label: 'Back', onClick: back }], 540),
+    ...column([{ label: 'Back', onClick: back }], 570),
   ];
   return menuScene(
     (ctx) => {
+      const settings = get();
       drawTitle(ctx, 'Settings', 150);
       ctx.font = '600 22px Inter, system-ui, sans-serif';
       ctx.textBaseline = 'middle';
       rows.forEach(([label, k], i) => {
-        const y = 276 + i * 70;
+        const y = TOP + 26 + i * 66;
         ctx.fillStyle = '#e2e8f0';
         ctx.textAlign = 'right';
         ctx.fillText(label, cx + 20, y);
@@ -87,13 +118,13 @@ export function settingsScreen(settings: Settings, change: (s: Settings) => void
         ctx.fillText(`${Math.round(settings[k] * 100)}%`, cx + 156, y);
       });
       ctx.textAlign = 'right';
-      toggles.forEach(([label], i) => ctx.fillText(label, cx + 20, 276 + (rows.length + i) * 70));
+      toggles.forEach(([label], i) => ctx.fillText(label, cx + 20, TOP + 26 + (rows.length + i) * 66));
       ctx.textBaseline = 'alphabetic';
       if (!saved()) {
         ctx.fillStyle = '#fbbf24';
         ctx.font = '400 16px Inter, system-ui, sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText('Settings could not be saved; they will reset when you reload.', cx, 640);
+        ctx.fillText('Settings could not be saved; they will reset when you reload.', cx, 660);
       }
     },
     buttons,

@@ -1,7 +1,7 @@
 // The in-run scene: board input, rendering and the pause overlay. Calls onEnd once the run is won or lost.
 import { createRun, MAX_TIER, nextSpeed, SPECIALIZATIONS, TOWER_TYPES } from '../sim';
 import type { MapData, Point, Run, Snapshot, Speed, TowerSnapshot, TowerType } from '../sim';
-import { drawEnemies, drawTopBar, drawTowers, PAD_RADIUS, ShotFx } from './render';
+import { drawEnemies, drawIconButton, drawTopBar, drawTowers, PAD_RADIUS, ShotFx } from './render';
 import { MapView } from './mapView';
 import { drawRange, drawTowerPanel } from './selection';
 import { buildOptionAt, buildOptions, drawBuildMenu, drawTowerMenu, towerOptionAt, towerOptions, type BuildMenu, type TowerAction, type TowerMenu } from './menus';
@@ -12,11 +12,16 @@ import { drawGlow, FxLayer, type FxOptions } from './fx';
 import { TOWER_COLORS } from './render';
 import { drawSummary, overSummary, summaryExpired, type WaveSummary } from './summary';
 import { createGuide } from './guide';
-import { buildTooltip, drawTooltip, towerTooltip } from './tooltip';
+import { buildTooltip, drawButtonTooltip, drawTooltip, towerTooltip } from './tooltip';
+import { topBarButtons, type TopBarButtonId } from './topBar';
 import { column, clickButtons, drawBackdrop, drawButtons, drawTitle, isKey, SCREEN, type Button } from './ui';
 
 export interface PlayHandlers {
   fx: () => FxOptions;
+  muted: () => boolean;
+  toggleMute: () => void;
+  /** The settings screen as an overlay; `close` is called on Back or Esc. */
+  settings: (close: () => void) => Scene;
   onEnd: (run: Run) => void;
   onRetry: () => void;
   onQuit: () => void;
@@ -40,6 +45,18 @@ export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
   /** The Tower guide overlay; while open the run doesn't step. Closing it leaves `paused` as it was. */
   let guideOpen = false;
   const guide = createGuide(() => (guideOpen = false));
+  /** The settings overlay; like the guide, it stops the run stepping and closing it leaves `paused` as it was. */
+  let settingsOpen = false;
+  const settings = h.settings(() => (settingsOpen = false));
+  const barButtons = topBarButtons();
+  const barAction: Record<TopBarButtonId, () => void> = {
+    pause: () => (paused = true),
+    mute: () => h.toggleMute(),
+    settings: () => (settingsOpen = true),
+  };
+  const barTitle = (id: TopBarButtonId) =>
+    id === 'pause' ? 'Pause (P)' : id === 'settings' ? 'Settings' : h.muted() ? 'Unmute (M)' : 'Mute (M)';
+  const barButtonAt = (p: Point) => barButtons.find((b) => p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h);
   /** The latest cleared wave's summary, while it is on screen. */
   let summary: WaveSummary | null = null;
   let speed: Speed = 1;
@@ -52,6 +69,7 @@ export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
     [
       { label: 'Resume', onClick: () => (paused = false) },
       { label: 'Tower guide', onClick: () => (guideOpen = true) },
+      { label: 'Settings', onClick: () => (settingsOpen = true) },
       { label: 'Retry', onClick: () => h.onRetry() },
       { label: 'Map select', onClick: () => h.onQuit() },
     ],
@@ -102,8 +120,12 @@ export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
         h.onEnd(run);
       }
     },
-    speed: () => (paused || guideOpen ? 0 : speed),
+    speed: () => (paused || guideOpen || settingsOpen ? 0 : speed),
     click(p) {
+      if (settingsOpen) {
+        settings.click?.(p);
+        return;
+      }
       if (guideOpen) {
         guide.click(p);
         return;
@@ -136,6 +158,13 @@ export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
         }
         towerMenu = null;
       }
+      // Top-bar buttons come after the open menus, so a menu option wins a click over them.
+      const bar = barButtonAt(p);
+      if (bar) {
+        audio.play('click');
+        barAction[bar.id]();
+        return;
+      }
       const pad = padAt(p);
       if (!pad) selectedId = null;
       else if (pad.towerId !== null) {
@@ -149,14 +178,23 @@ export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
     move: (p) => {
       hover = p;
       guide.move(p);
+      settings.move?.(p);
     },
     contextMenu: () => {
-      if (guideOpen) return;
+      if (guideOpen || settingsOpen) return;
       if (buildMenu) buildMenu = null;
       else if (towerMenu) towerMenu = null;
       else selectedId = null;
     },
     key(e) {
+      if (settingsOpen) {
+        settings.key?.(e);
+        return;
+      }
+      if (isKey(e, 'm')) {
+        h.toggleMute();
+        return;
+      }
       if (guideOpen) {
         guide.key(e);
         return;
@@ -228,6 +266,8 @@ export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
         drawTowerPanel(ctx, run, sel);
       }
       drawTopBar(ctx, run, speed);
+      const overBar = !buildMenu && !towerMenu && !paused && !guideOpen && !settingsOpen && hover ? barButtonAt(hover) : undefined;
+      for (const b of barButtons) drawIconButton(ctx, b, b.id === 'mute' && h.muted() ? 'muted' : b.id, b === overBar);
       const snap = run.snapshot();
       if (snap.canStartWave) {
         waveButton.label = snap.wave === 0 ? 'Start wave (Space)' : 'Next wave (Space)';
@@ -251,7 +291,9 @@ export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
         const type = !paused && hover && buildOptionAt(menu, hover);
         if (type) drawTooltip(ctx, buildMenu, menu.layout, buildTooltip(type, snap.credits));
       }
-      if (guideOpen) guide.render(ctx);
+      if (overBar) drawButtonTooltip(ctx, overBar, barTitle(overBar.id));
+      if (settingsOpen) settings.render(ctx);
+      else if (guideOpen) guide.render(ctx);
       else if (paused) {
         drawBackdrop(ctx, true);
         drawTitle(ctx, 'Paused', 240);

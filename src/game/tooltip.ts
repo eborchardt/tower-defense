@@ -44,6 +44,12 @@ export function towerTooltip(option: TowerOption, tower: TowerSnapshot, credits:
   return { title: 'Sell (S)', lines: [{ label: 'Refund', value: `${tower.sellValue} credits` }] };
 }
 
+/** A title-only tooltip for a top-bar or menu-corner button, placed beside it like a one-option menu. */
+export function drawButtonTooltip(ctx: CanvasRenderingContext2D, b: { x: number; y: number; w: number; h: number }, title: string): void {
+  const c = { x: b.x + b.w / 2, y: b.y + b.h / 2 };
+  drawTooltip(ctx, c, { options: [c], radius: 0, full: true, fits: true, start: 0, end: 0 }, { title, lines: [] });
+}
+
 const W = TOOLTIP_WIDTH;
 const PAD = 12;
 const TITLE_H = 22;

@@ -5,9 +5,10 @@ import { createGuide } from './game/guide';
 import { createPlayScene } from './game/play';
 import { SceneManager } from './game/scenes';
 import { endScreen, mainMenu, mapSelect, settingsScreen } from './game/screens';
-import { loadBestStars, loadSettings, recordStars, saveBestStars, saveSettings } from './game/save';
+import { type Settings, loadBestStars, loadSettings, recordStars, saveBestStars, saveSettings } from './game/save';
 import { SCREEN } from './game/ui';
 import { audio } from './game/audio';
+import { toggleMute } from './game/volume';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
 const ctx = canvas.getContext('2d')!;
@@ -32,27 +33,26 @@ const unlockAudio = () => audio.unlock();
 window.addEventListener('pointerdown', unlockAudio);
 window.addEventListener('keydown', unlockAudio);
 
-const toMainMenu = () => scenes.go(mainMenu({ play: toMapSelect, guide: toGuide, settings: toSettings }));
+/** The one way settings change: saves them, applies them to audio; open screens read them live. */
+function changeSettings(s: Settings) {
+  settings = s;
+  audio.setVolumes(s);
+  settingsSaved = saveSettings(s);
+}
+const toggleMuted = () => changeSettings(toggleMute(settings));
+const settingsScene = (back: () => void) => settingsScreen(() => settings, changeSettings, () => settingsSaved, back);
+const menu = () => mainMenu({ play: toMapSelect, guide: toGuide, settings: toSettings, muted: () => settings.muted, toggleMute: toggleMuted });
+const toMainMenu = () => scenes.go(menu());
 const toGuide = () => scenes.go(createGuide(toMainMenu));
 const toMapSelect = () => scenes.go(mapSelect(maps, () => bestStars, { start: play, back: toMainMenu }));
-const toSettings = () =>
-  scenes.go(
-    settingsScreen(
-      settings,
-      (s) => {
-        settings = s;
-        audio.setVolumes(s);
-        settingsSaved = saveSettings(s);
-        toSettings();
-      },
-      () => settingsSaved,
-      toMainMenu,
-    ),
-  );
+const toSettings = () => scenes.go(settingsScene(toMainMenu));
 function play(map: MapData) {
   scenes.go(
     createPlayScene(map, {
       fx: () => settings,
+      muted: () => settings.muted,
+      toggleMute: toggleMuted,
+      settings: settingsScene,
       onEnd: (run) => {
         const s = run.snapshot();
         if (s.status === 'won') {
@@ -67,7 +67,7 @@ function play(map: MapData) {
   );
 }
 
-const scenes = new SceneManager(mainMenu({ play: toMapSelect, guide: toGuide, settings: toSettings }));
+const scenes = new SceneManager(menu());
 
 function toScreen(e: MouseEvent) {
   const rect = canvas.getBoundingClientRect();
