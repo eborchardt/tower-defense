@@ -1,0 +1,106 @@
+# Tower Defense
+
+A tower defense game in which the player builds towers on fixed pads to stop waves of enemies walking a winding path.
+
+## Map
+
+**Map**:
+One playable level: a path, its pads, and its waves.
+_Avoid_: Level, stage
+
+**Path**:
+The single winding route enemies follow from the spawn to the exit, defined as a Catmull-Rom spline through control points.
+_Avoid_: Road, track, lane
+
+**Progress**:
+How far along the path an enemy has traveled.
+_Avoid_: Position, distance
+
+**Pad**:
+A fixed spot beside the path where exactly one tower can stand.
+_Avoid_: Slot, tile, plot, build spot
+
+## Towers
+
+**Tower**:
+A defensive structure the player builds on a pad.
+_Avoid_: Turret, defender
+
+**Tier**:
+A tower's upgrade level, from 1 to 3.
+_Avoid_: Level, rank
+
+**Specialization**:
+One of two mutually exclusive tier-3 variants a player picks for a tower.
+_Avoid_: Branch, path (path means the enemy route)
+
+**Targeting mode**:
+The rule a tower uses to pick among enemies in range: First, Last, Strongest, or Closest.
+_Avoid_: Priority, AI
+
+**Pulse**, **Arc**, **Frost**, **Mortar**, **Lance**:
+The five tower types: cheap single target, chain lightning, area slow, splash (cannot hit Flyers), and long-range anti-armor sniper.
+
+**Selected tower**:
+The tower the player has clicked or reached with Tab; U, S and T act on it, and the bottom-right panel shows it.
+_Avoid_: Active tower, focused tower
+
+**Range**:
+The radius around a tower within which it can attack.
+
+## Enemies and waves
+
+**Enemy**:
+A hostile unit that walks the path toward the exit.
+_Avoid_: Creep, mob, monster
+
+**Runner**, **Grunt**, **Tank**, **Swarm**:
+Ground enemy types: fast, standard, armored, and small groups.
+
+**Flyer**:
+An enemy that follows the path like any other but that Mortar cannot hit.
+
+**Boss**:
+The single strong enemy that ends every tenth wave.
+
+**Wave**:
+A scripted group of enemies sent together, started by the player.
+_Avoid_: Round, level
+
+**Early call**:
+Starting the next wave after the current one has finished spawning but before it is cleared; pays 1 credit per enemy still on the path.
+
+**Defeat**:
+An enemy brought to zero health before it reaches the exit.
+_Avoid_: Kill, stop
+
+**Leak**:
+An enemy that reaches the exit, costing the player lives.
+_Avoid_: Escape, breach
+
+## Economy and results
+
+**Credits**:
+The currency earned from defeats and waves and spent on towers and tiers.
+_Avoid_: Points, money, gold
+
+**Score**:
+The final result of a run, used only for ranking and never spent.
+_Avoid_: Points
+
+**Lives**:
+How many leaks the player can still take; the run is lost at zero.
+_Avoid_: Health, HP (those belong to enemies)
+
+**Run**:
+One attempt at a map, from wave 1 to a win or a loss.
+_Avoid_: Game, match, session
+
+**Stars**:
+A 1-to-3 rating of a won run, based on lives left: 3 at 18–20, 2 at 10–17, 1 at 1–9.
+
+## Controls
+
+**Fast-forward**:
+Running the simulation at 2x or 3x by taking more fixed steps per frame.
+_Avoid_: Speed-up, turbo
