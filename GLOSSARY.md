@@ -10,7 +10,19 @@ _Avoid_: Level, stage
 
 **Path**:
 The single winding route enemies follow from the spawn to the exit, defined as a Catmull-Rom spline through control points.
-_Avoid_: Road, track, lane
+_Avoid_: Road, track, lane, course
+
+**Spawn**:
+The point where enemies enter the path.
+_Avoid_: Start point, entrance, entry
+
+**Exit**:
+The point where enemies leave the path; an enemy that reaches it is a leak.
+_Avoid_: End point, goal, base
+
+**Scenery**:
+Purely visual objects drawn around the path that have no effect on play.
+_Avoid_: Decorations, course decorations, props
 
 **Progress**:
 How far along the path an enemy has traveled.

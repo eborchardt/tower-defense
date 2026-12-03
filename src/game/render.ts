@@ -1,4 +1,5 @@
 import type { Point, Run, SimEvent, TowerType } from '../sim';
+import { drawScenery, type SceneryPiece } from './scenery';
 
 export const TOWER_COLORS = {
   pulse: '#a78bfa', arc: '#fde047', frost: '#67e8f9', mortar: '#fb923c', lance: '#f472b6',
@@ -127,9 +128,13 @@ export const COLORS = {
   pathCore: '#7dd3fc',
   padFill: 'rgba(148, 163, 184, 0.10)',
   padStroke: 'rgba(148, 163, 184, 0.55)',
+  pathRim: 'rgba(125, 211, 252, 0.7)',
+  pathBed: '#0f1a2e',
 };
 
 export const PAD_RADIUS = 22;
+/** Width of the path's glow stroke. */
+export const PATH_GLOW_WIDTH = 34;
 export const ENEMY_COLORS = {
   grunt: '#f97316', runner: '#facc15', tank: '#64748b', swarm: '#a3e635', flyer: '#38bdf8', boss: '#e11d48',
 } as const;
@@ -208,13 +213,15 @@ export function drawTopBar(ctx: CanvasRenderingContext2D, run: Run, speed = 1): 
   }
 }
 
-export function drawMap(ctx: CanvasRenderingContext2D, run: Run): void {
+/** The static map: background, Scenery, path with its rim, and pads. Drawn once per run into the map layer. */
+export function drawMap(ctx: CanvasRenderingContext2D, run: Run, scenery: readonly SceneryPiece[]): void {
   const { width, height } = run.map;
   const bg = ctx.createRadialGradient(width / 2, height / 2, 0, width / 2, height / 2, width * 0.7);
   bg.addColorStop(0, COLORS.backgroundGlow);
   bg.addColorStop(1, COLORS.background);
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, width, height);
+  drawScenery(ctx, scenery);
 
   ctx.beginPath();
   const steps = Math.ceil(run.pathLength / 4);
@@ -229,9 +236,19 @@ export function drawMap(ctx: CanvasRenderingContext2D, run: Run): void {
   ctx.shadowColor = COLORS.pathCore;
   ctx.shadowBlur = 24;
   ctx.strokeStyle = COLORS.pathGlow;
-  ctx.lineWidth = 34;
+  ctx.lineWidth = PATH_GLOW_WIDTH;
   ctx.stroke();
   ctx.restore();
+  // Rim: a thin edge line on both sides of the glow (a wide light stroke, hollowed by a slightly narrower dark one).
+  ctx.strokeStyle = COLORS.pathRim;
+  ctx.lineWidth = PATH_GLOW_WIDTH + 2;
+  ctx.stroke();
+  ctx.strokeStyle = COLORS.pathBed;
+  ctx.lineWidth = PATH_GLOW_WIDTH - 1;
+  ctx.stroke();
+  ctx.strokeStyle = COLORS.pathGlow;
+  ctx.lineWidth = PATH_GLOW_WIDTH - 1;
+  ctx.stroke();
   ctx.strokeStyle = COLORS.pathCore;
   ctx.lineWidth = 3;
   ctx.stroke();

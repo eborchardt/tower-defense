@@ -1,7 +1,8 @@
 // The in-run scene: board input, rendering and the pause overlay. Calls onEnd once the run is won or lost.
 import { createRun, MAX_TIER, nextSpeed, SPECIALIZATIONS, TOWER_TYPES } from '../sim';
 import type { MapData, Point, Run, Snapshot, Speed, TowerSnapshot, TowerType } from '../sim';
-import { drawEnemies, drawMap, drawTopBar, drawTowers, PAD_RADIUS, ShotFx } from './render';
+import { drawEnemies, drawTopBar, drawTowers, PAD_RADIUS, ShotFx } from './render';
+import { MapView } from './mapView';
 import { drawRange, drawTowerPanel } from './selection';
 import { buildOptionAt, buildOptions, drawBuildMenu, drawTowerMenu, towerOptionAt, towerOptions, type BuildMenu, type TowerAction, type TowerMenu } from './menus';
 import type { Scene } from './scenes';
@@ -24,6 +25,7 @@ export interface PlayHandlers {
 export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
   const run = createRun(map, Date.now() >>> 0);
   const shots = new ShotFx();
+  const mapView = new MapView(run);
   const fx = new FxLayer(h.fx);
   // Tower picked with keys 1-5 (highlighted in the build menu; pressed while it is open, builds it).
   let picked: TowerType = 'pulse';
@@ -208,9 +210,10 @@ export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
     render(ctx) {
       ctx.save();
       fx.applyShake(ctx);
-      drawMap(ctx, run);
+      mapView.draw(ctx, performance.now(), h.fx().reducedMotion);
       for (const t of run.snapshot().towers) drawGlow(ctx, t.x, t.y, 40, TOWER_COLORS[t.type]);
       drawTowers(ctx, run);
+      if (run.snapshot().wave === 0) mapView.drawLabels(ctx);
       drawEnemies(ctx, run);
       shots.draw(ctx);
       fx.draw(ctx);
