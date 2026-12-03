@@ -1,9 +1,9 @@
 // The in-run scene: board input, rendering and the pause overlay. Calls onEnd once the run is won or lost.
 import { createRun, MAX_TIER, nextSpeed, SPECIALIZATIONS, TOWER_TYPES } from '../sim';
-import type { MapData, Point, Run, Speed, TowerType } from '../sim';
+import type { MapData, Point, Run, Snapshot, Speed, TowerSnapshot, TowerType } from '../sim';
 import { drawEnemies, drawMap, drawTopBar, drawTowers, PAD_RADIUS, ShotFx } from './render';
 import { drawRange, drawTowerPanel } from './selection';
-import { drawRadial, drawTowerMenu, radialOptionAt, towerOptionAt, towerOptions, type RadialMenu, type TowerAction, type TowerMenu } from './radial';
+import { buildOptionAt, buildOptions, drawBuildMenu, drawTowerMenu, towerOptionAt, towerOptions, type BuildMenu, type TowerAction, type TowerMenu } from './menus';
 import type { Scene } from './scenes';
 import { audio } from './audio';
 import { cuesFor } from './cues';
@@ -23,10 +23,13 @@ export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
   const run = createRun(map, Date.now() >>> 0);
   const shots = new ShotFx();
   const fx = new FxLayer(h.fx);
-  // Tower picked with keys 1-5 (highlighted in the radial menu; pressed while it is open, builds it).
+  // Tower picked with keys 1-5 (highlighted in the build menu; pressed while it is open, builds it).
   let picked: TowerType = 'pulse';
-  let radial: RadialMenu | null = null;
+  let buildMenu: BuildMenu | null = null;
   let towerMenu: TowerMenu | null = null;
+  /** The tower the open tower menu belongs to, or null when no tower menu is open (or its tower is gone). */
+  const menuTower = (snap: Snapshot): TowerSnapshot | null =>
+    (towerMenu && snap.towers.find((t) => t.id === towerMenu!.towerId)) ?? null;
   let selectedId: number | null = null;
   let hover: Point | null = null;
   let paused = false;
@@ -51,7 +54,7 @@ export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
     run.snapshot().pads.find((pad) => Math.hypot(pad.x - p.x, pad.y - p.y) <= PAD_RADIUS);
   const tryBuild = (padIndex: number, type: TowerType) => {
     if (run.build(padIndex, type).ok) {
-      radial = null;
+      buildMenu = null;
       audio.play('build');
     } else audio.play('error');
   };
@@ -97,22 +100,22 @@ export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
         clickButtons(pauseButtons, p);
         return;
       }
-      if (!radial && !towerMenu && run.snapshot().canStartWave && clickButtons([waveButton], p)) return;
+      if (!buildMenu && !towerMenu && run.snapshot().canStartWave && clickButtons([waveButton], p)) return;
       if (summary && overSummary(p)) {
         summary = null; // click the summary to dismiss it
         return;
       }
-      if (radial) {
-        const option = radialOptionAt(radial, p);
+      if (buildMenu) {
+        const option = buildOptionAt(buildOptions(buildMenu), p);
         if (option) {
           picked = option;
-          tryBuild(radial.padIndex, option);
+          tryBuild(buildMenu.padIndex, option);
           return;
         }
-        radial = null;
+        buildMenu = null;
       }
       if (towerMenu) {
-        const t = run.snapshot().towers.find((x) => x.id === towerMenu!.towerId);
+        const t = menuTower(run.snapshot());
         const option = t && towerOptionAt(towerOptions(towerMenu, t, run.snapshot().credits), p);
         if (option) {
           if (option.enabled) towerAct(towerMenu.towerId, option.action);
@@ -128,12 +131,12 @@ export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
         towerMenu = { towerId: pad.towerId, x: pad.x, y: pad.y };
       } else {
         selectedId = null;
-        radial = { padIndex: pad.index, x: pad.x, y: pad.y };
+        buildMenu = { padIndex: pad.index, x: pad.x, y: pad.y };
       }
     },
     move: (p) => (hover = p),
     contextMenu: () => {
-      if (radial) radial = null;
+      if (buildMenu) buildMenu = null;
       else if (towerMenu) towerMenu = null;
       else selectedId = null;
     },
@@ -143,7 +146,7 @@ export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
         return;
       }
       if (e.key === 'Escape') {
-        if (radial && !paused) radial = null;
+        if (buildMenu && !paused) buildMenu = null;
         else if (towerMenu && !paused) towerMenu = null;
         else if (selectedId !== null && !paused) selectedId = null;
         else paused = !paused;
@@ -151,13 +154,13 @@ export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
       }
       if (paused) return;
       const n = Number(e.key);
-      const menuTower = towerMenu && run.snapshot().towers.find((t) => t.id === towerMenu!.towerId);
-      if (menuTower && menuTower.tier + 1 === MAX_TIER && (n === 1 || n === 2)) {
+      const t = menuTower(run.snapshot());
+      if (t && t.tier + 1 === MAX_TIER && (n === 1 || n === 2)) {
         // Keys 1/2 pick a specialization while the tower menu offers them.
-        towerAct(menuTower.id, { kind: 'specialize', specialization: SPECIALIZATIONS[menuTower.type][n - 1].id });
+        towerAct(t.id, { kind: 'specialize', specialization: SPECIALIZATIONS[t.type][n - 1].id });
       } else if (Number.isInteger(n) && n >= 1 && n <= TOWER_TYPES.length) {
         picked = TOWER_TYPES[n - 1];
-        if (radial) tryBuild(radial.padIndex, picked);
+        if (buildMenu) tryBuild(buildMenu.padIndex, picked);
       }
       if (e.key === 'f' || e.key === 'F') speed = nextSpeed(speed);
       if (e.key === 'Tab') {
@@ -199,10 +202,6 @@ export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
         drawRange(ctx, sel);
         drawTowerPanel(ctx, run, sel);
       }
-      const menuT = towerMenu && run.snapshot().towers.find((t) => t.id === towerMenu!.towerId);
-      if (towerMenu && !menuT) towerMenu = null;
-      if (towerMenu && menuT) drawTowerMenu(ctx, towerMenu, towerOptions(towerMenu, menuT, run.snapshot().credits), hover);
-      if (radial) drawRadial(ctx, radial, run.snapshot().credits, picked, hover);
       drawTopBar(ctx, run, speed);
       const snap = run.snapshot();
       if (snap.canStartWave) {
@@ -212,6 +211,11 @@ export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
       const now = performance.now();
       if (summary && (snap.status !== 'playing' || summaryExpired(summary, now))) summary = null;
       if (summary) drawSummary(ctx, summary, now);
+      // Menus go above the top bar, wave button, tower panel and wave summary.
+      const shownTower = menuTower(snap);
+      if (!shownTower) towerMenu = null;
+      if (towerMenu && shownTower) drawTowerMenu(ctx, towerMenu, towerOptions(towerMenu, shownTower, snap.credits), hover);
+      if (buildMenu) drawBuildMenu(ctx, buildMenu, buildOptions(buildMenu), snap.credits, picked, hover);
       if (paused) {
         drawBackdrop(ctx, true);
         drawTitle(ctx, 'Paused', 240);

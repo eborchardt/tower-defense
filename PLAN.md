@@ -27,7 +27,7 @@ Vocabulary is defined in [GLOSSARY.md](GLOSSARY.md); architectural decisions are
   - Swarm: small groups.
   - Flyer: follows the same path, but Mortar can't hit it. Only Mortar is barred; no other tower or specialization gains this restriction.
   - Boss: ends every tenth wave.
-- Mouse: click an empty pad to open a radial build menu; click a tower to open a radial menu for upgrade, sell, and targeting; hover shows range; right-click or Esc closes the open menu.
+- Mouse: click an empty pad to open the build menu; click a tower to open its tower menu for upgrade, sell, and targeting; hover shows range; right-click or Esc closes the open menu.
 - Keys:
 
   | Key | Action |
@@ -56,6 +56,6 @@ Vocabulary is defined in [GLOSSARY.md](GLOSSARY.md); architectural decisions are
 3. Enemies and waves: movement by progress, the 6 enemy types, the wave spawner, lives and leaks.
 4. Towers: the 5 towers, projectiles and effects, targeting modes, the economy.
 5. Tiers: tiers 1–3, specializations, selling.
-6. UI: radial menus, the HUD, keyboard shortcuts, menus, stars.
+6. UI: build and tower menus, the HUD, keyboard shortcuts, menus, stars.
 7. Polish: glow, particles, floating numbers, audio, fast-forward, accessibility options.
 8. Balance: headless auto-play tuning across all 3 maps, plus tests.

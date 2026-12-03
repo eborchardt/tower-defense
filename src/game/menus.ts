@@ -1,17 +1,29 @@
-// Radial menus. Build menu: opens on an empty pad, one option per tower type with its cost; unaffordable options are greyed.
-// Tower menu (bottom of file): opens on a built tower.
+// Build menu: opens on an empty pad, one option per tower type with its cost; unaffordable options are greyed.
+// Tower menu (bottom of file): opens on a built tower. Both are placed by layoutMenu so they always fit on screen.
 import { MAX_TIER, SPECIALIZATIONS, TOWER_STATS, TOWER_TYPES, type Point, type Specialization, type TowerSnapshot, type TowerType } from '../sim';
+import { layoutMenu, OPTION_RADIUS, type MenuLayout } from './menuLayout';
 import { TOWER_COLORS, towerShape } from './render';
 
-export const RADIAL_RADIUS = 62;
-const OPTION_RADIUS = 22;
-
-/** Translucent disc behind a menu's ring of options. */
-function drawBackdrop(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+/** Translucent band behind the options (a full disc for the full ring), plus a marker on the menu's pad. */
+function drawBackdrop(ctx: CanvasRenderingContext2D, pad: Point, layout: MenuLayout): void {
+  const outer = layout.radius + OPTION_RADIUS + 6;
   ctx.beginPath();
-  ctx.arc(x, y, RADIAL_RADIUS + OPTION_RADIUS + 6, 0, Math.PI * 2);
+  if (layout.full) ctx.arc(pad.x, pad.y, outer, 0, Math.PI * 2);
+  else {
+    const overhang = (OPTION_RADIUS + 6) / layout.radius; // extend the band past the end options
+    ctx.arc(pad.x, pad.y, outer, layout.start - overhang, layout.end + overhang);
+    ctx.arc(pad.x, pad.y, Math.max(0, layout.radius - OPTION_RADIUS - 6), layout.end + overhang, layout.start - overhang, true);
+    ctx.closePath();
+  }
   ctx.fillStyle = 'rgba(15, 23, 42, 0.55)';
   ctx.fill();
+  ctx.beginPath();
+  ctx.arc(pad.x, pad.y, 6, 0, Math.PI * 2);
+  ctx.fillStyle = '#e2e8f0';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(15, 23, 42, 0.9)';
+  ctx.lineWidth = 2;
+  ctx.stroke();
 }
 
 /** Is point p over the option centred at o? */
@@ -19,32 +31,35 @@ function over(o: Point, p: Point | null): boolean {
   return !!p && Math.hypot(o.x - p.x, o.y - p.y) <= OPTION_RADIUS;
 }
 
-export interface RadialMenu {
+export interface BuildMenu {
   padIndex: number;
   x: number;
   y: number;
 }
 
+/** A menu's layout (computed once) and its options placed on it. */
+export interface PlacedMenu<T> { layout: MenuLayout; options: T[] }
+
+export type BuildOption = { type: TowerType; x: number; y: number };
+
 /** Option centres, starting at the top and going clockwise (matches keys 1-5). */
-export function radialOptions(m: RadialMenu): Array<{ type: TowerType; x: number; y: number }> {
-  return TOWER_TYPES.map((type, i) => {
-    const a = -Math.PI / 2 + (i / TOWER_TYPES.length) * Math.PI * 2;
-    return { type, x: m.x + RADIAL_RADIUS * Math.cos(a), y: m.y + RADIAL_RADIUS * Math.sin(a) };
-  });
+export function buildOptions(m: BuildMenu): PlacedMenu<BuildOption> {
+  const layout = layoutMenu(m, TOWER_TYPES.length);
+  return { layout, options: TOWER_TYPES.map((type, i) => ({ type, ...layout.options[i] })) };
 }
 
-export function radialOptionAt(m: RadialMenu, p: Point): TowerType | null {
-  return radialOptions(m).find((o) => over(o, p))?.type ?? null;
+export function buildOptionAt(menu: PlacedMenu<BuildOption>, p: Point): TowerType | null {
+  return menu.options.find((o) => over(o, p))?.type ?? null;
 }
 
-export function drawRadial(
-  ctx: CanvasRenderingContext2D, m: RadialMenu, credits: number, picked: TowerType, hover: Point | null,
+export function drawBuildMenu(
+  ctx: CanvasRenderingContext2D, m: BuildMenu, menu: PlacedMenu<BuildOption>, credits: number, picked: TowerType, hover: Point | null,
 ): void {
   ctx.save();
-  drawBackdrop(ctx, m.x, m.y);
+  drawBackdrop(ctx, m, menu.layout);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  radialOptions(m).forEach((o, i) => {
+  menu.options.forEach((o, i) => {
     const cost = TOWER_STATS[o.type].cost;
     const affordable = credits >= cost;
     const hot = over(o, hover);
@@ -69,7 +84,7 @@ export function drawRadial(
   ctx.restore();
 }
 
-// Tower radial menu: upgrade (or, going to tier 3, one option per specialization), targeting, sell.
+// Tower menu: upgrade (or, going to tier 3, one option per specialization), targeting, sell.
 export type TowerAction =
   | { kind: 'upgrade' }
   | { kind: 'specialize'; specialization: Specialization }
@@ -93,7 +108,7 @@ export interface TowerOption {
 
 const TARGETING_SHORT = { first: 'First', last: 'Last', strongest: 'Strong', closest: 'Close' } as const;
 
-export function towerOptions(m: TowerMenu, t: TowerSnapshot, credits: number): TowerOption[] {
+export function towerOptions(m: TowerMenu, t: TowerSnapshot, credits: number): PlacedMenu<TowerOption> {
   const cost = t.upgradeCost;
   const items: Array<Omit<TowerOption, 'x' | 'y'>> = [];
   if (cost === null) items.push({ action: { kind: 'upgrade' }, label: 'Max', detail: `T${t.tier}`, enabled: false });
@@ -104,22 +119,20 @@ export function towerOptions(m: TowerMenu, t: TowerSnapshot, credits: number): T
   } else items.push({ action: { kind: 'upgrade' }, label: `T${t.tier + 1}`, detail: `${cost}`, enabled: credits >= cost });
   items.push({ action: { kind: 'targeting' }, label: TARGETING_SHORT[t.targeting], detail: 'T', enabled: true });
   items.push({ action: { kind: 'sell' }, label: 'Sell', detail: `+${t.sellValue}`, enabled: true });
-  return items.map((it, i) => {
-    const a = -Math.PI / 2 + (i / items.length) * Math.PI * 2;
-    return { ...it, x: m.x + RADIAL_RADIUS * Math.cos(a), y: m.y + RADIAL_RADIUS * Math.sin(a) };
-  });
+  const layout = layoutMenu(m, items.length);
+  return { layout, options: items.map((it, i) => ({ ...it, ...layout.options[i] })) };
 }
 
-export function towerOptionAt(options: TowerOption[], p: Point): TowerOption | null {
-  return options.find((o) => over(o, p)) ?? null;
+export function towerOptionAt(menu: PlacedMenu<TowerOption>, p: Point): TowerOption | null {
+  return menu.options.find((o) => over(o, p)) ?? null;
 }
 
-export function drawTowerMenu(ctx: CanvasRenderingContext2D, m: TowerMenu, options: TowerOption[], hover: Point | null): void {
+export function drawTowerMenu(ctx: CanvasRenderingContext2D, m: TowerMenu, menu: PlacedMenu<TowerOption>, hover: Point | null): void {
   ctx.save();
-  drawBackdrop(ctx, m.x, m.y);
+  drawBackdrop(ctx, m, menu.layout);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  for (const o of options) {
+  for (const o of menu.options) {
     const hot = over(o, hover);
     ctx.globalAlpha = o.enabled ? 1 : 0.35;
     ctx.beginPath();
