@@ -5,7 +5,15 @@ export interface Point {
   y: number;
 }
 
+import type { Rect } from './rect';
+import type { ScreenSpec } from './screenFit';
+import type { Size } from './touch';
+
 export interface Scene {
+  /** Mobile view: the scene is a screen drawn in UI units, fitted (and scrolled) by main.ts from this spec. */
+  screen?(win: Size): ScreenSpec;
+  /** Mobile view: the design-unit rectangle the window shows and the scale, or null outside the Mobile view. */
+  setView?(visible: Rect | null, scale: number): void;
   render(ctx: CanvasRenderingContext2D): void;
   /** One 1/60 s simulation step (only scenes with a run). */
   step?(): void;

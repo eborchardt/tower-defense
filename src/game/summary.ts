@@ -13,6 +13,29 @@ export interface WaveSummary {
 }
 
 const PANEL = { w: 360, h: 196, y: 64 } as const;
+
+/** Mobile view: the panel drawn in UI units at this scale, its top-left at (x, y), centred near the map's top. */
+export interface SummaryFit { scale: number; x: number; y: number }
+
+/** Smallest text in the panel is 17 design units: drawn at least 14 CSS px. */
+export function summaryFit(map: { x: number; y: number; width: number }): SummaryFit {
+  const scale = Math.min(1, map.width / (PANEL.w + 16));
+  const s = Math.max(14 / 17, scale);
+  return { scale: s, x: map.x + (map.width - PANEL.w * s) / 2, y: map.y + 8 };
+}
+
+/** The summary's design coordinates of UI point p under fit f. */
+export const intoSummary = (f: SummaryFit, p: Point): Point => ({ x: panelX() + (p.x - f.x) / f.scale, y: PANEL.y + (p.y - f.y) / f.scale });
+
+/** Draws the summary in UI units under fit f (the caller has set the UI transform). */
+export function drawSummaryAt(ctx: CanvasRenderingContext2D, s: WaveSummary, now: number, f: SummaryFit): void {
+  ctx.save();
+  ctx.translate(f.x, f.y);
+  ctx.scale(f.scale, f.scale);
+  ctx.translate(-panelX(), -PANEL.y);
+  drawSummary(ctx, s, now);
+  ctx.restore();
+}
 const panelX = () => (SCREEN.width - PANEL.w) / 2;
 
 export function summaryExpired(s: WaveSummary, now: number): boolean {

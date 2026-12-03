@@ -14,6 +14,8 @@ import { toMap, toUi, viewLayout } from './game/mobileView';
 import type { MobileState } from './game/mobileHud';
 import { drawRotatePrompt } from './game/rotatePrompt';
 import { createPointerInput, type PointerSample } from './game/pointerInput';
+import { fitScreenContent, fromFit, Scroller, visibleRect, type ScreenFit } from './game/screenFit';
+import type { Scene } from './game/scenes';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
 const ctx = canvas.getContext('2d')!;
@@ -35,7 +37,7 @@ function resize() {
   // In portrait the run just stops stepping behind the rotate prompt, and carries on as it was once turned back.
   portrait = isTouchDevice && isPortrait(win);
   const view = portrait ? null : viewLayout(win, safeInsets(), isTouchDevice);
-  mobile = view?.mobile ? { map: view.map, uiScale: view.uiScale, ui: view.ui, dpr } : null;
+  mobile = view?.mobile ? { map: view.map, uiScale: view.uiScale, ui: view.ui, dpr, win: { width: win.width / view.uiScale, height: win.height / view.uiScale } } : null;
   const f = portrait ? portraitFit(win) : mobile ? { scale: 1, x: 0, y: 0, width: win.width, height: win.height } : view!.map;
   canvas.style.left = `${f.x}px`;
   canvas.style.top = `${f.y}px`;
@@ -107,7 +109,21 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) scenes.current.pause?.();
 });
 
+/** Mobile view: a screen scene (menus, map select, settings, guide, end screen) fitted in UI units and drag-scrolled. */
+const screenScroll = new Scroller();
+let scrolledScene: Scene | null = null;
+function screenFitFor(): ScreenFit | null {
+  const scene = scenes.current;
+  if (scene !== scrolledScene) {
+    scrolledScene = scene;
+    screenScroll.scroll = 0;
+  }
+  if (!mobile || !scene.screen) return null;
+  return fitScreenContent(mobile.win, scene.screen(mobile.win), screenScroll.scroll);
+}
 function toScreen(e: { clientX: number; clientY: number }) {
+  const sf = screenFitFor();
+  if (mobile && sf) return fromFit(sf, toUi({ x: e.clientX, y: e.clientY }, mobile.uiScale));
   if (mobile) return toMap({ x: e.clientX, y: e.clientY }, mobile.map);
   const rect = canvas.getBoundingClientRect();
   return {
@@ -131,8 +147,12 @@ canvas.addEventListener('pointerdown', (e) => {
   input.down(sample(e));
 });
 canvas.addEventListener('pointermove', (e) => {
-  if (!portrait) input.move(sample(e));
+  if (portrait) return;
+  const sf = screenFitFor();
+  if (mobile && sf && e.pointerType === 'touch' && e.buttons) screenScroll.drag(toUi({ x: e.clientX, y: e.clientY }, mobile.uiScale), sf.maxScroll);
+  input.move(sample(e));
 });
+canvas.addEventListener('pointerup', () => screenScroll.drag(null, 0));
 canvas.addEventListener('pointerup', (e) => input.up(sample(e)));
 canvas.addEventListener('pointercancel', (e) => input.cancel(sample(e)));
 canvas.addEventListener('pointerleave', (e) => {
@@ -148,13 +168,21 @@ startLoop({
   step: () => scenes.current.step?.(),
   render: () => {
     if (portrait) return drawRotatePrompt(ctx);
-    if (!mobile) return scenes.current.render(ctx);
+    const scene = scenes.current;
+    const sf = screenFitFor();
+    if (!sf) scene.setView?.(null, 1);
+    if (!mobile) return scene.render(ctx);
     // Mobile view: clear the whole window, then draw the scene on the map; the play scene adds its rail or bar.
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = '#0f172a';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-    setMapTransform(mobile);
-    scenes.current.render(ctx);
+    if (sf) {
+      // A screen: drawn in UI units at its fitted scale over the whole window.
+      const k = mobile.uiScale * mobile.dpr;
+      ctx.setTransform(k * sf.scale, 0, 0, k * sf.scale, k * sf.x, k * sf.y);
+      scene.setView?.(visibleRect(sf, mobile.win), sf.scale);
+    } else setMapTransform(mobile);
+    scene.render(ctx);
   },
   speed: () => (portrait ? 0 : scenes.current.speed?.() ?? 0),
 });

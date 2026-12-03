@@ -31,7 +31,7 @@ export interface MobileUi {
   area: Rect;
   buttons: Record<MobileButtonId, Rect>;
   readouts: Record<ReadoutId, Rect>;
-  /** The tower panel: in the rail, or (top bar) over the map's bottom-right corner, drawn only. */
+  /** The tower panel: in the rail, or in the taller top bar between the readouts and the wave button; drawn only. */
   panel: Rect;
 }
 
@@ -59,7 +59,7 @@ export function viewLayout(win: Size, insets: Insets, touch: boolean): ViewLayou
   }
   const bar: Rect = { x: safe.x, y: safe.y, w: safe.w, h: MOBILE_BAR_HEIGHT };
   const below = fitScreen({ width: win.width, height: win.height }, { ...insets, top: insets.top + MOBILE_BAR_HEIGHT });
-  return { mobile: true, map: below, uiScale: UI_SCALE, ui: barUi(bar, below) };
+  return { mobile: true, map: below, uiScale: UI_SCALE, ui: barUi(bar) };
 }
 
 function railUi(place: 'left' | 'right', area: Rect): MobileUi {
@@ -84,7 +84,7 @@ function railUi(place: 'left' | 'right', area: Rect): MobileUi {
   return { place, area, buttons: { pause, mute, settings, speed, wave }, readouts, panel };
 }
 
-function barUi(area: Rect, map: Fit): MobileUi {
+function barUi(area: Rect): MobileUi {
   const s = TARGET_SIZE;
   const y = area.y + PAD;
   const right = area.x + area.w - PAD;
@@ -94,11 +94,14 @@ function barUi(area: Rect, map: Fit): MobileUi {
   const wave = { x: speed.x - GAP - 130, y, w: 130, h: s };
   // Readouts in two columns of two rows each, from the left.
   const half = (s - GAP) / 2;
-  const colW = Math.max(0, (wave.x - GAP - area.x - PAD - GAP) / 2);
+  // The readouts take the left of the space before the wave button, the tower panel the rest (in the bar, off the map).
+  const free = Math.max(0, wave.x - GAP - area.x - PAD);
+  const readW = Math.min(240, free * 0.45);
+  const colW = Math.max(0, (readW - GAP) / 2);
   const cell = (c: number, r: number): Rect => ({ x: area.x + PAD + c * (colW + GAP), y: y + r * (half + GAP), w: colW, h: half });
   const readouts = { lives: cell(0, 0), credits: cell(0, 1), wave: cell(1, 0), score: cell(1, 1) };
-  const pw = Math.min(200, map.width / 2), ph = Math.min(130, map.height / 2);
-  const panel = { x: map.x + map.width - pw - PAD, y: map.y + map.height - ph - PAD, w: pw, h: ph };
+  const panelX = area.x + PAD + readW + GAP;
+  const panel = { x: panelX, y, w: Math.max(0, wave.x - GAP - panelX), h: s };
   return { place: 'top', area, buttons: { pause, mute, settings, speed, wave }, readouts, panel };
 }
 

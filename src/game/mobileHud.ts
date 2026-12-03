@@ -6,6 +6,7 @@ import { inRect, type Rect } from './rect';
 import type { MobileButtonId, MobileUi } from './mobileView';
 import type { TopBarIcon } from './topBar';
 import { FONT, MUTED, TEXT } from './textStyle';
+import { drawButtonTooltip } from './tooltip';
 import type { Point } from './scenes';
 
 /** What the Mobile view needs from main.ts: the layout and the device pixel ratio for the UI transform. */
@@ -13,6 +14,8 @@ export interface MobileState {
   map: { scale: number; x: number; y: number; width: number; height: number };
   uiScale: number;
   ui: MobileUi;
+  /** The window in UI units. */
+  win: { width: number; height: number };
   dpr: number;
 }
 
@@ -45,6 +48,17 @@ export interface HudState {
   /** The button a finger is held on, for its highlight. */
   hot: MobileButtonId | null;
   selected: TowerSnapshot | undefined;
+  /** The held button became a Long press: show its tooltip. */
+  tip: boolean;
+  /** Tooltip titles of the pause, mute and settings buttons. */
+  titles: Record<'pause' | 'mute' | 'settings', string>;
+}
+
+/** Tooltip title for a rail or bar button (no key hints: this is a touch screen). */
+export function mobileButtonTitle(id: MobileButtonId, titles: HudState['titles']): string {
+  if (id === 'speed') return 'Game speed: tap to change';
+  if (id === 'wave') return 'Start the next wave';
+  return titles[id].replace(/ \(.\)$/, '');
 }
 
 /** Draws the rail or bar; sets the UI transform itself and restores the caller's afterwards. */
@@ -70,6 +84,11 @@ export function drawMobileHud(ctx: CanvasRenderingContext2D, m: MobileState, h: 
   textButton(ctx, ui.buttons.speed, `${h.speed}x`, h.hot === 'speed');
   if (s.canStartWave) textButton(ctx, ui.buttons.wave, s.wave === 0 ? 'Start wave' : 'Next wave', h.hot === 'wave');
   if (h.selected) drawPanel(ctx, ui.panel, h.selected);
+  if (h.tip && h.hot) {
+    // Tooltip text at 13 design units drawn at 14 CSS px, kept inside the window.
+    const safe = { left: 0, top: 0, right: m.win.width, bottom: m.win.height };
+    drawButtonTooltip(ctx, ui.buttons[h.hot], mobileButtonTitle(h.hot, h.titles), { zoom: 14 / 13, safe });
+  }
   ctx.restore();
 }
 
@@ -77,7 +96,7 @@ const TARGETING_LABEL = { first: 'First', last: 'Last', strongest: 'Strongest', 
 
 /** The tower panel at a readable size, trimmed to the lines that fit. */
 function drawPanel(ctx: CanvasRenderingContext2D, b: Rect, t: TowerSnapshot): void {
-  if (b.h < 40) return;
+  if (b.w < 60) return;
   ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
   ctx.fillRect(b.x, b.y, b.w, b.h);
   ctx.strokeStyle = TOWER_COLORS[t.type];
@@ -97,8 +116,19 @@ function drawPanel(ctx: CanvasRenderingContext2D, b: Rect, t: TowerSnapshot): vo
     `Sell ${t.sellValue}`,
   ];
   ctx.fillStyle = TEXT;
+  const name = `${t.type[0].toUpperCase()}${t.type.slice(1)}  T${t.tier}`;
+  if (b.h < 60) {
+    // The taller top bar: two compact lines.
+    ctx.font = `700 14px ${FONT}`;
+    ctx.fillText(`${name}  ${spec ? spec.name : ''}`, b.x + 6, b.y + 4, b.w - 12);
+    ctx.font = `400 14px ${FONT}`;
+    ctx.fillStyle = MUTED;
+    ctx.fillText(`${lines[1]}  ${lines[2]}  ${lines[3]}`, b.x + 6, b.y + b.h / 2 + 2, b.w - 12);
+    ctx.restore();
+    return;
+  }
   ctx.font = `700 16px ${FONT}`;
-  ctx.fillText(`${t.type[0].toUpperCase()}${t.type.slice(1)}  T${t.tier}`, b.x + 6, b.y + 6, b.w - 12);
+  ctx.fillText(name, b.x + 6, b.y + 6, b.w - 12);
   ctx.font = `400 14px ${FONT}`;
   ctx.fillStyle = MUTED;
   let y = b.y + 30;

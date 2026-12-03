@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { viewLayout } from '../src/game/mobileView';
 import { mobileButtonAt } from '../src/game/mobileHud';
+import { mobileMenuSize, OPTION_RADIUS } from '../src/game/menuLayout';
+import { menuLabelFonts } from '../src/game/menus';
 
 const none = { top: 0, right: 0, bottom: 0, left: 0 };
 
@@ -102,4 +104,28 @@ describe('the side rail and the taller top bar', () => {
           for (const it of items) expect(overlaps(p, it)).toBe(false);
         });
     });
+});
+
+describe('Mobile view sizes (#35)', () => {
+  const bar = viewLayout({ width: 640, height: 400 }, none, true);
+  it('in the taller top bar the tower panel is in the bar, off the map', () => {
+    if (!bar.mobile) throw new Error('expected mobile');
+    expect(bar.ui.place).toBe('top');
+    const p = bar.ui.panel, a = bar.ui.area;
+    expect(overlaps(p, mapRect(bar.map))).toBe(false);
+    expect(p.x >= a.x && p.y >= a.y && p.x + p.w <= a.x + a.w && p.y + p.h <= a.y + a.h).toBe(true);
+    for (const r of [...Object.values(bar.ui.buttons), ...Object.values(bar.ui.readouts)]) expect(overlaps(p, r)).toBe(false);
+  });
+  it('menu option labels are at least 14 CSS px', () => {
+    for (const [, win, insets] of phones) {
+      const l = viewLayout(win, insets, true);
+      if (!l.mobile) continue;
+      const k = mobileMenuSize(l.map.scale).optionRadius / OPTION_RADIUS;
+      const f = menuLabelFonts(k);
+      expect(Math.min(f.cost, f.label) * l.map.scale).toBeGreaterThanOrEqual(14);
+    }
+  });
+  it('desktop menu labels are unchanged', () => {
+    expect(menuLabelFonts(1)).toEqual({ cost: 11, label: 10 });
+  });
 });

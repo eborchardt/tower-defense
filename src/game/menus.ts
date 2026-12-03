@@ -36,8 +36,14 @@ function over(o: Point, p: Point | null, r: number): boolean {
 /** How much bigger than the desktop size a layout's options are drawn, and their labels (bigger still on phones). */
 function zoom(layout: MenuLayout): { k: number; text: number } {
   const k = layout.optionRadius / OPTION_RADIUS;
-  return { k, text: k === 1 ? 1 : k * 1.3 };
+  return { k, text: labelZoom(k) };
 }
+
+/** Labels grow a little more than the options, so on phones they reach 14 CSS px (desktop: unchanged). */
+const labelZoom = (k: number) => (k === 1 ? 1 : k * 1.41);
+
+/** Font sizes (map units) of an option's cost / detail label and its main label, at option zoom k. */
+export const menuLabelFonts = (k: number) => ({ cost: 11 * labelZoom(k), label: 10 * labelZoom(k) });
 
 export interface BuildMenu {
   padIndex: number;
