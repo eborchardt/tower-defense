@@ -1,5 +1,7 @@
 import type { Point, Run, SimEvent, TowerType } from '../sim';
 import { drawScenery, type SceneryPiece } from './scenery';
+import { TOP_BAR_TEXT, type TopBarIcon } from './topBar';
+import type { Rect } from './rect';
 
 export const TOWER_COLORS = {
   pulse: '#a78bfa', arc: '#fde047', frost: '#67e8f9', mortar: '#fb923c', lance: '#f472b6',
@@ -189,28 +191,86 @@ export function drawEnemies(ctx: CanvasRenderingContext2D, run: Run): void {
 }
 
 /** Glass top bar: lives and wave X/N. */
-export function drawTopBar(ctx: CanvasRenderingContext2D, run: Run, speed = 1): void {
+export function drawTopBar(ctx: CanvasRenderingContext2D, run: Run, speed = 1, keyHint = true): void {
   const s = run.snapshot();
   ctx.fillStyle = 'rgba(15, 23, 42, 0.6)';
   ctx.fillRect(0, 0, run.map.width, 40);
   ctx.fillStyle = '#e2e8f0';
   ctx.font = '600 18px system-ui, sans-serif';
   ctx.textBaseline = 'middle';
+  const t = TOP_BAR_TEXT;
+  const mid = (r: Rect) => r.y + r.h / 2;
   ctx.textAlign = 'left';
-  ctx.fillText(`Lives ${s.lives}`, 16, 20);
-  ctx.fillText(`Credits ${s.credits}`, 140, 20);
+  ctx.fillText(`Lives ${s.lives}`, t.lives.x, mid(t.lives));
+  ctx.fillText(`Credits ${s.credits}`, t.credits.x, mid(t.credits));
   ctx.textAlign = 'right';
-  ctx.fillText(`Score ${s.score}`, run.map.width - 140, 20);
+  ctx.fillText(`Score ${s.score}`, t.score.x + t.score.w, mid(t.score));
   ctx.textAlign = 'center';
-  ctx.fillText(`Wave ${s.wave}/${s.waveCount}`, run.map.width / 2, 20);
-  ctx.fillText(`${speed}x (F)`, run.map.width / 2 + 140, 20);
-  if (s.status === 'lost') {
-    ctx.textAlign = 'right';
-    ctx.fillText('Run lost', run.map.width - 16, 20);
-  } else if (s.status === 'won') {
-    ctx.textAlign = 'right';
-    ctx.fillText(`Run won ${'*'.repeat(s.stars)}`, run.map.width - 16, 20);
+  ctx.fillText(`Wave ${s.wave}/${s.waveCount}`, t.wave.x + t.wave.w / 2, mid(t.wave));
+  ctx.fillText(keyHint ? `${speed}x (F)` : `${speed}x`, t.speed.x + t.speed.w / 2, mid(t.speed));
+  ctx.textAlign = 'right';
+  if (s.status === 'lost') ctx.fillText('Run lost', t.result.x + t.result.w, mid(t.result));
+  else if (s.status === 'won') ctx.fillText(`Run won ${'*'.repeat(s.stars)}`, t.result.x + t.result.w, mid(t.result));
+  ctx.textBaseline = 'alphabetic';
+}
+
+/** A square icon button (pause, mute or settings), drawn with Canvas shapes; highlighted on hover. */
+export function drawIconButton(ctx: CanvasRenderingContext2D, b: Rect, icon: TopBarIcon, over: boolean): void {
+  ctx.save();
+  ctx.fillStyle = over ? '#334155' : '#1e293b';
+  ctx.strokeStyle = over ? '#a78bfa' : '#475569';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(b.x, b.y, b.w, b.h, 6);
+  ctx.fill();
+  ctx.stroke();
+  const cx = b.x + b.w / 2, cy = b.y + b.h / 2, u = b.w / 32;
+  ctx.fillStyle = ctx.strokeStyle = '#e2e8f0';
+  ctx.lineCap = 'round';
+  if (icon === 'pause') {
+    ctx.fillRect(cx - 7 * u, cy - 8 * u, 5 * u, 16 * u);
+    ctx.fillRect(cx + 2 * u, cy - 8 * u, 5 * u, 16 * u);
+  } else if (icon === 'settings') {
+    ctx.lineWidth = 3 * u;
+    for (let i = 0; i < 8; i++) {
+      const a = (i * Math.PI) / 4;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a) * 6 * u, cy + Math.sin(a) * 6 * u);
+      ctx.lineTo(cx + Math.cos(a) * 10 * u, cy + Math.sin(a) * 10 * u);
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.arc(cx, cy, 6 * u, 0, Math.PI * 2);
+    ctx.stroke();
+  } else {
+    // Speaker: box plus cone.
+    const sx = cx - 4 * u;
+    ctx.beginPath();
+    ctx.moveTo(sx - 6 * u, cy - 4 * u);
+    ctx.lineTo(sx - 2 * u, cy - 4 * u);
+    ctx.lineTo(sx + 4 * u, cy - 9 * u);
+    ctx.lineTo(sx + 4 * u, cy + 9 * u);
+    ctx.lineTo(sx - 2 * u, cy + 4 * u);
+    ctx.lineTo(sx - 6 * u, cy + 4 * u);
+    ctx.closePath();
+    ctx.fill();
+    ctx.lineWidth = 2 * u;
+    if (icon === 'mute') {
+      for (const r of [5, 9]) {
+        ctx.beginPath();
+        ctx.arc(sx + 4 * u, cy, r * u, -Math.PI / 4, Math.PI / 4);
+        ctx.stroke();
+      }
+    } else {
+      ctx.strokeStyle = '#f87171';
+      ctx.lineWidth = 2.5 * u;
+      ctx.beginPath();
+      ctx.moveTo(cx - 11 * u, cy - 11 * u);
+      ctx.lineTo(cx + 11 * u, cy + 11 * u);
+      ctx.stroke();
+    }
   }
+  ctx.restore();
 }
 
 /** The static map: background, Scenery, path with its rim, and pads. Drawn once per run into the map layer. */

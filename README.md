@@ -25,6 +25,7 @@ Pick a map, build towers on the empty pads, then start a wave. Each enemy that r
 | F | Fast-forward (1x/2x/3x) |
 | H | Open or close the Tower guide (pauses the run) |
 | P, or Esc with nothing open | Pause |
+| M | Mute or unmute all sound (also the top bar and main menu buttons) |
 | Right-click or Esc | Close the open menu |
 
 ## Run it locally

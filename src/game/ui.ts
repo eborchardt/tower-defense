@@ -1,15 +1,12 @@
 // Canvas-drawn screen widgets: titles and clickable buttons laid out in map coordinates (1280x720).
 import type { Point } from '../sim';
 import { audio } from './audio';
+import { inRect, type Rect } from './rect';
 
 export const SCREEN = { width: 1280, height: 720 } as const;
 
-export interface Button {
+export interface Button extends Rect {
   label: string;
-  x: number;
-  y: number;
-  w: number;
-  h: number;
   onClick: () => void;
   disabled?: boolean;
 }
@@ -20,7 +17,7 @@ export function column(items: Array<Omit<Button, 'x' | 'y' | 'w' | 'h'>>, y: num
 }
 
 export const hit = (b: Button, p: Point) =>
-  !b.disabled && p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h;
+  !b.disabled && inRect(b, p);
 
 export function clickButtons(buttons: Button[], p: Point): boolean {
   const b = buttons.find((b) => hit(b, p));

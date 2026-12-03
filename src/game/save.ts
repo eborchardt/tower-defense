@@ -8,9 +8,10 @@ export interface Settings {
   musicVolume: number; // 0..1
   screenShake: boolean;
   reducedMotion: boolean; // tones down particles and motion
+  muted: boolean; // silences all sound without changing the saved volumes
 }
 
-export const DEFAULT_SETTINGS: Settings = { sfxVolume: 0.8, musicVolume: 0.5, screenShake: true, reducedMotion: false };
+export const DEFAULT_SETTINGS: Settings = { sfxVolume: 0.8, musicVolume: 0.5, screenShake: true, reducedMotion: false, muted: false };
 
 const STARS_KEY = 'td.bestStars';
 const SETTINGS_KEY = 'td.settings';
@@ -60,6 +61,7 @@ export function loadSettings(): Settings {
     musicVolume: clamp01(d.musicVolume, DEFAULT_SETTINGS.musicVolume),
     screenShake: typeof d.screenShake === 'boolean' ? d.screenShake : DEFAULT_SETTINGS.screenShake,
     reducedMotion: typeof d.reducedMotion === 'boolean' ? d.reducedMotion : DEFAULT_SETTINGS.reducedMotion,
+    muted: typeof d.muted === 'boolean' ? d.muted : DEFAULT_SETTINGS.muted,
   };
 }
 

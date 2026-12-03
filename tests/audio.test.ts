@@ -1,6 +1,22 @@
-import { describe, expect, it } from 'vitest';
-import { cuesFor } from '../src/game/cues';
+import { describe, expect, it } from 'vitest';import { cuesFor } from '../src/game/cues';
 import type { SimEvent } from '../src/sim';
+import { effectiveVolumes, toggleMute } from '../src/game/volume';
+
+describe('effective volumes', () => {
+  const s = { sfxVolume: 0.7, musicVolume: 0.4, screenShake: true, reducedMotion: false, muted: false };
+  it('are the saved volumes when not muted', () => {
+    expect(effectiveVolumes(s)).toEqual({ sfxVolume: 0.7, musicVolume: 0.4 });
+  });
+  it('are zero while muted', () => {
+    expect(effectiveVolumes({ ...s, muted: true })).toEqual({ sfxVolume: 0, musicVolume: 0 });
+  });
+  it('muting and unmuting leave both saved volumes unchanged', () => {
+    const muted = toggleMute(s);
+    expect(muted).toMatchObject({ muted: true, sfxVolume: 0.7, musicVolume: 0.4 });
+    expect(toggleMute(muted)).toEqual(s);
+    expect(effectiveVolumes(toggleMute(muted))).toEqual({ sfxVolume: 0.7, musicVolume: 0.4 });
+  });
+});
 
 const shot = (towerId: number): SimEvent => ({ type: 'shot', towerId, tower: 'pulse', enemyId: 1, damage: 4, from: { x: 0, y: 0 }, to: { x: 1, y: 1 } });
 

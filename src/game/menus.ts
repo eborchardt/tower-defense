@@ -3,6 +3,7 @@
 import { MAX_TIER, SPECIALIZATIONS, TOWER_STATS, TOWER_TYPES, type Point, type Specialization, type TowerSnapshot, type TowerType } from '../sim';
 import { layoutMenu, OPTION_RADIUS, type MenuLayout } from './menuLayout';
 import { TOWER_COLORS, towerShape } from './render';
+import { nearestWithin } from './touch';
 
 /** Translucent band behind the options (a full disc for the full ring), plus a marker on the menu's pad. */
 function drawBackdrop(ctx: CanvasRenderingContext2D, pad: Point, layout: MenuLayout): void {
@@ -48,8 +49,8 @@ export function buildOptions(m: BuildMenu): PlacedMenu<BuildOption> {
   return { layout, options: TOWER_TYPES.map((type, i) => ({ type, ...layout.options[i] })) };
 }
 
-export function buildOptionAt(menu: PlacedMenu<BuildOption>, p: Point): TowerType | null {
-  return menu.options.find((o) => over(o, p))?.type ?? null;
+export function buildOptionAt(menu: PlacedMenu<BuildOption>, p: Point, margin = 0): TowerType | null {
+  return nearestWithin(menu.options, p, OPTION_RADIUS + margin)?.type ?? null;
 }
 
 export function drawBuildMenu(
@@ -123,8 +124,8 @@ export function towerOptions(m: TowerMenu, t: TowerSnapshot, credits: number): P
   return { layout, options: items.map((it, i) => ({ ...it, ...layout.options[i] })) };
 }
 
-export function towerOptionAt(menu: PlacedMenu<TowerOption>, p: Point): TowerOption | null {
-  return menu.options.find((o) => over(o, p)) ?? null;
+export function towerOptionAt(menu: PlacedMenu<TowerOption>, p: Point, margin = 0): TowerOption | null {
+  return nearestWithin(menu.options, p, OPTION_RADIUS + margin);
 }
 
 export function drawTowerMenu(ctx: CanvasRenderingContext2D, m: TowerMenu, menu: PlacedMenu<TowerOption>, hover: Point | null): void {

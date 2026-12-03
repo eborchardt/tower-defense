@@ -3,6 +3,7 @@
 // Verified by hand, not by tests. Never imported by the Simulation.
 import type { Cue } from './cues';
 import type { Settings } from './save';
+import { effectiveVolumes } from './volume';
 
 type Voice = { wave: OscillatorType; from: number; to: number; dur: number; gain: number; noise?: boolean };
 
@@ -79,8 +80,9 @@ class AudioEngine {
     src.start();
   }
 
+  /** Applies the settings' effective volumes (zero while muted). */
   setVolumes(s: Settings) {
-    this.volumes = { ...s };
+    this.volumes = effectiveVolumes(s);
     this.applyVolumes();
   }
 
