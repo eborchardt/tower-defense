@@ -15,6 +15,7 @@ import { createGuide } from './guide';
 import { buildTooltip, drawButtonTooltip, drawTooltip, towerTooltip } from './tooltip';
 import { TOP_BAR_TEXT, topBarButtonLook, topBarButtons, type TopBarButtonId } from './topBar';
 import { inRect } from './rect';
+import { routeClick } from './clickRoute';
 import type { MuteControl } from './volume';
 import { TOUCH_MARGIN } from './touch';
 import { column, clickButtons, drawBackdrop, drawButtons, drawTitle, isKey, SCREEN, type Button } from './ui';
@@ -153,6 +154,7 @@ export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
         summary = null; // click the summary to dismiss it
         return;
       }
+      let menuClosed = false;
       if (buildMenu) {
         const option = buildOptionAt(buildOptions(buildMenu), p, margin);
         if (option) {
@@ -160,8 +162,8 @@ export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
           tryBuild(buildMenu.padIndex, option);
           return;
         }
-        buildMenu = null; // a click off the options only closes the menu
-        return;
+        buildMenu = null;
+        menuClosed = true;
       }
       if (towerMenu) {
         const t = menuTower(run.snapshot());
@@ -171,22 +173,23 @@ export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
           else audio.play('error');
           return;
         }
-        towerMenu = null; // a click off the options only closes the menu
-        return;
+        towerMenu = null;
+        menuClosed = true;
       }
-      // Top-bar buttons come after the open menus, so a menu option wins a click over them.
+      // Top-bar buttons come after the open menus, and a click that closed a menu never reaches them.
       const bar = barButtonAt(p);
-      if (bar) {
+      const pad = padAt(p);
+      const target = routeClick({ menuClosed, bar: !!bar, speed: overSpeed(p), pad: !!pad });
+      if (target === 'bar' && bar) {
         audio.play('click');
         barAction[bar.id]();
         return;
       }
-      if (overSpeed(p)) {
+      if (target === 'speed') {
         audio.play('click');
         speed = nextSpeed(speed);
         return;
       }
-      const pad = padAt(p);
       if (!pad) selectedId = null;
       else if (pad.towerId !== null) {
         selectedId = pad.towerId;
