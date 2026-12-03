@@ -77,7 +77,7 @@ describe('Wave flow', () => {
 
 describe('Winning and stars', () => {
   it('clearing wave 20 with lives left wins the run and awards stars', () => {
-    const map: MapData = { ...mapWith(Array.from({ length: 20 }, () => grunts(1)), 400), pads: [{ x: 200, y: 40 }], waveScaling: 0 }; // no Wave scaling: one Pulse holds every wave
+    const map: MapData = { ...mapWith(Array.from({ length: 20 }, () => grunts(1)), 400), pads: [{ x: 200, y: 40 }], waveScalingRate: 0 }; // no Wave scaling: one Pulse holds every wave
     const run = createRun(map, 1);
     run.build(0, 'pulse');
     let events: SimEvent[] = [];

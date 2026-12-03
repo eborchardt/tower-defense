@@ -1,7 +1,8 @@
 // Balance bot: plays a Run through the Simulation API only (commands, step, snapshot).
 // It builds its plan in order, each tower on the free pad that covers the most path within
-// that tower's range, upgrades whenever it can afford to (choosing a specialization at
-// tier 3), and starts each wave as soon as the previous one is cleared.
+// that tower's range. Whenever the next planned tower is out of reach (or the plan is built)
+// it upgrades the lowest-tier tower it can afford (choosing a specialization at tier 3), so
+// upgrades happen while the plan is still being built. It starts each wave as soon as the previous one is cleared.
 import { createRun, towerStats, type MapData, type RunStatus, type Specialization, type TowerType } from '../../src/sim';
 
 export interface BotResult {
@@ -14,7 +15,7 @@ export interface BotResult {
 
 /** The specialization the bot picks per tower type. */
 const SPEC: Record<TowerType, Specialization> = {
-  pulse: 'rapid', arc: 'storm', frost: 'glacier', mortar: 'barrage', lance: 'sunder',
+  pulse: 'rapid', arc: 'storm', frost: 'glacier', mortar: 'barrage', lance: 'rail',
 };
 
 const MAX_STEPS = 400_000;
@@ -59,11 +60,10 @@ export function playPlan(map: MapData, plan: readonly TowerType[], seed: number)
           const c = cover(p, range);
           if (c > bestCover) { best = p.index; bestCover = c; }
         }
-        if (best < 0 || !run.build(best, type).ok) return;
-        built++;
-        continue;
+        if (best >= 0 && run.build(best, type).ok) { built++; continue; }
       }
-      const t = snap.towers.filter((t) => t.upgradeCost !== null).sort((a, b) => a.tier - b.tier || a.id - b.id)[0];
+      // Not enough for the next tower (or the plan is built): upgrade whatever it can afford.
+      const t = snap.towers.filter((t) => t.upgradeCost !== null && t.upgradeCost <= snap.credits).sort((a, b) => a.tier - b.tier || a.id - b.id)[0];
       if (!t || !run.upgrade(t.id, t.tier === 2 ? SPEC[t.type] : undefined).ok) return;
     }
   }

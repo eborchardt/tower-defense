@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { createRun, ENEMY_STATS, type EnemyType, type MapData, type Run, type SimEvent } from '../src/sim';
+import { maps } from '../src/maps';
+import { createRun, ENEMY_STATS, towerStats, type EnemyType, type MapData, type Run, type SimEvent } from '../src/sim';
 
 /** 20 waves of one grunt, except `wave` which sends one `enemy`. */
 function testMap(enemy: EnemyType = 'grunt', wave = 1): MapData {
@@ -29,17 +30,29 @@ describe('Wave scaling', () => {
     expect(run.snapshot().enemies[0].health).toBe(ENEMY_STATS.grunt.health);
   });
 
-  it('each wave has more health than the one before, about 5x by wave 20', () => {
+  it('each wave has more health than the one before, about 5x by wave 20 at the default rate', () => {
     const run = createRun(testMap(), 1);
     const health: number[] = [];
     for (let w = 1; w <= 20; w++) health.push(maxHealth(run, spawnThrough(run, w)));
     for (let i = 1; i < health.length; i++) expect(health[i]).toBeGreaterThan(health[i - 1]);
-    expect(health[19] / health[0]).toBeGreaterThan(3);
+    expect(health[19] / health[0]).toBeGreaterThan(4.5);
+    expect(health[19] / health[0]).toBeLessThan(5.5);
   });
 
-  it('a map with a higher strength scales faster', () => {
-    const at20 = (strength?: number) => {
-      const run = createRun({ ...testMap(), waveScaling: strength }, 1);
+  // Wave-20 health over wave-1 health per map, as tuned for the balance tests.
+  for (const [name, low, high] of [['Switchback', 6, 9], ['Serpent', 12, 16], ['Spiral', 20, 26]] as const) {
+    it(`${name}: wave 20 enemies have ${low}x to ${high}x the health of wave 1`, () => {
+      const map = maps.find((m) => m.name === name)!;
+      const run = createRun({ ...testMap(), waveScalingRate: map.waveScalingRate }, 1);
+      const ratio = maxHealth(run, spawnThrough(run, 20)) / ENEMY_STATS.grunt.health;
+      expect(ratio).toBeGreaterThan(low);
+      expect(ratio).toBeLessThan(high);
+    });
+  }
+
+  it('a map with a higher wave scaling rate scales faster', () => {
+    const at20 = (rate?: number) => {
+      const run = createRun({ ...testMap(), waveScalingRate: rate }, 1);
       return maxHealth(run, spawnThrough(run, 20));
     };
     expect(at20(1.3)).toBeGreaterThan(at20());
@@ -47,7 +60,7 @@ describe('Wave scaling', () => {
 
   for (const enemy of ['tank', 'boss'] as const) {
     it(`${enemy} armor rises by 1 at wave 8 and again at wave 15`, () => {
-      // A tier 2 Pulse deals 6 per shot, so armor shows in the damage of each hit.
+      // A tier 2 Pulse's damage per shot shows the armor taken off each hit.
       const damageAt = (wave: number) => {
         const run = createRun(testMap(enemy, wave), 1);
         const id = spawnThrough(run, wave);
@@ -60,7 +73,7 @@ describe('Wave scaling', () => {
           if (shot) return shot.damage;
         }
       };
-      const base = 6 - ENEMY_STATS[enemy].armor;
+      const base = towerStats('pulse', 2).damage - ENEMY_STATS[enemy].armor;
       expect([damageAt(7), damageAt(8), damageAt(14), damageAt(15)]).toEqual([base, base - 1, base - 1, base - 2]);
     });
   }

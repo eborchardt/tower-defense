@@ -151,5 +151,6 @@ export function targetingText(mode: TargetingMode): { current: TextLine; next: T
 
 /** The Enemies tab note on Wave scaling (the table shows base stats). */
 export function waveScalingText(): string {
-  return `Enemies get tougher every wave. Tanks and Bosses gain armor at waves ${ARMOR_WAVES.join(' and ')}.`;
+  const armored = (Object.keys(ENEMY_STATS) as EnemyType[]).filter((t) => ENEMY_STATS[t].armored).map((t) => ENEMY_NAMES[t]).map((n) => (n.endsWith('s') ? `${n}es` : `${n}s`));
+  return `Enemies get tougher every wave. ${armored.join(' and ')} gain armor at waves ${ARMOR_WAVES.join(' and ')}.`;
 }

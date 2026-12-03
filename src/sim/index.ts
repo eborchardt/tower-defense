@@ -20,7 +20,7 @@ export function nextSpeed(speed: Speed): Speed {
 export const STARTING_LIVES = 20;
 export const STARTING_CREDITS = 100;
 /** Credits paid when every enemy of a wave has been defeated or has leaked. */
-export const WAVE_CLEAR_BONUS = 25;
+export const WAVE_CLEAR_BONUS = 65;
 
 export interface PadData {
   x: number;
@@ -35,6 +35,8 @@ export interface EnemyStats {
   health: number;
   /** Flat damage absorbed per hit (a hit always deals at least 1). */
   armor: number;
+  /** Gains 1 armor at each of ARMOR_WAVES (Wave scaling). */
+  armored: boolean;
   /** Flyers follow the path but some towers (Mortar) cannot hit them. */
   flying: boolean;
   /** Enemies spawned together per scripted spawn (Swarm > 1). */
@@ -48,12 +50,12 @@ export interface EnemyStats {
 }
 
 export const ENEMY_STATS: Record<EnemyType, EnemyStats> = {
-  grunt: { speed: 80, health: 13, armor: 0, flying: false, groupSize: 1, leakCost: 1, bounty: 5, score: 10 },
-  runner: { speed: 150, health: 8, armor: 0, flying: false, groupSize: 1, leakCost: 1, bounty: 4, score: 10 },
-  tank: { speed: 45, health: 55, armor: 2, flying: false, groupSize: 1, leakCost: 1, bounty: 12, score: 25 },
-  swarm: { speed: 95, health: 3, armor: 0, flying: false, groupSize: 5, leakCost: 1, bounty: 1, score: 3 },
-  flyer: { speed: 90, health: 11, armor: 0, flying: true, groupSize: 1, leakCost: 1, bounty: 6, score: 12 },
-  boss: { speed: 35, health: 420, armor: 3, flying: false, groupSize: 1, leakCost: 5, bounty: 100, score: 250 },
+  grunt: { speed: 80, health: 13, armor: 0, armored: false, flying: false, groupSize: 1, leakCost: 1, bounty: 5, score: 10 },
+  runner: { speed: 150, health: 8, armor: 0, armored: false, flying: false, groupSize: 1, leakCost: 1, bounty: 4, score: 10 },
+  tank: { speed: 45, health: 55, armor: 2, armored: true, flying: false, groupSize: 1, leakCost: 1, bounty: 12, score: 25 },
+  swarm: { speed: 95, health: 3, armor: 0, armored: false, flying: false, groupSize: 5, leakCost: 1, bounty: 1, score: 3 },
+  flyer: { speed: 90, health: 11, armor: 0, armored: false, flying: true, groupSize: 1, leakCost: 1, bounty: 6, score: 12 },
+  boss: { speed: 35, health: 420, armor: 3, armored: true, flying: false, groupSize: 1, leakCost: 5, bounty: 100, score: 250 },
 };
 
 /** One hand-written line per enemy type, shown in the Tower guide. */
@@ -66,21 +68,20 @@ export const ENEMY_DESCRIPTIONS: Record<EnemyType, string> = {
   boss: 'Huge health and armor; costs extra lives if it leaks.',
 };
 
-/** Base health growth per wave, compounding; a map's waveScaling multiplies it. */
+/** Base health growth per wave, compounding; a map's waveScalingRate multiplies it. */
 export const WAVE_HEALTH_GROWTH = 0.09;
 /** Waves at which Tanks and Bosses gain 1 armor each. */
 export const ARMOR_WAVES: readonly number[] = [8, 15];
-const ARMORED: readonly EnemyType[] = ['tank', 'boss'];
 
 /**
  * Wave scaling: an enemy's health and armor in a given wave of a map. Pure (no randomness),
  * so seeded runs stay reproducible. Bounty, score, speed and leak cost never scale.
  */
-export function scaledEnemy(map: Pick<MapData, 'waveScaling'>, wave: number, type: EnemyType): { health: number; armor: number } {
+export function scaledEnemy(map: Pick<MapData, 'waveScalingRate'>, wave: number, type: EnemyType): Pick<EnemyStats, 'health' | 'armor'> {
   const base = ENEMY_STATS[type];
-  const growth = 1 + WAVE_HEALTH_GROWTH * (map.waveScaling ?? 1);
+  const growth = 1 + WAVE_HEALTH_GROWTH * (map.waveScalingRate ?? 1);
   const health = Math.round(base.health * growth ** (wave - 1));
-  const armor = base.armor + (ARMORED.includes(type) ? ARMOR_WAVES.filter((w) => wave >= w).length : 0);
+  const armor = base.armor + (base.armored ? ARMOR_WAVES.filter((w) => wave >= w).length : 0);
   return { health, armor };
 }
 
@@ -247,8 +248,8 @@ export interface MapData {
   path: Array<[number, number]>;
   pads: PadData[];
   waves: WaveData[];
-  /** Wave scaling strength: multiplies WAVE_HEALTH_GROWTH (default 1). */
-  waveScaling?: number;
+  /** Wave scaling rate: multiplies WAVE_HEALTH_GROWTH (default 1, so a new map scales too). */
+  waveScalingRate?: number;
   /** Overrides STARTING_CREDITS (tests, custom maps). */
   startingCredits?: number;
 }
