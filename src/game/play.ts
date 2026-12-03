@@ -10,7 +10,9 @@ import { cuesFor } from './cues';
 import { drawGlow, FxLayer, type FxOptions } from './fx';
 import { TOWER_COLORS } from './render';
 import { drawSummary, overSummary, summaryExpired, type WaveSummary } from './summary';
-import { column, clickButtons, drawBackdrop, drawButtons, drawTitle, SCREEN, type Button } from './ui';
+import { createGuide } from './guide';
+import { buildTooltip, drawTooltip, towerTooltip } from './tooltip';
+import { column, clickButtons, drawBackdrop, drawButtons, drawTitle, isKey, SCREEN, type Button } from './ui';
 
 export interface PlayHandlers {
   fx: () => FxOptions;
@@ -33,6 +35,9 @@ export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
   let selectedId: number | null = null;
   let hover: Point | null = null;
   let paused = false;
+  /** The Tower guide overlay; while open the run doesn't step. Closing it leaves `paused` as it was. */
+  let guideOpen = false;
+  const guide = createGuide(() => (guideOpen = false));
   /** The latest cleared wave's summary, while it is on screen. */
   let summary: WaveSummary | null = null;
   let speed: Speed = 1;
@@ -44,6 +49,7 @@ export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
   const pauseButtons = column(
     [
       { label: 'Resume', onClick: () => (paused = false) },
+      { label: 'Tower guide', onClick: () => (guideOpen = true) },
       { label: 'Retry', onClick: () => h.onRetry() },
       { label: 'Map select', onClick: () => h.onQuit() },
     ],
@@ -94,8 +100,12 @@ export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
         h.onEnd(run);
       }
     },
-    speed: () => (paused ? 0 : speed),
+    speed: () => (paused || guideOpen ? 0 : speed),
     click(p) {
+      if (guideOpen) {
+        guide.click(p);
+        return;
+      }
       if (paused) {
         clickButtons(pauseButtons, p);
         return;
@@ -134,14 +144,26 @@ export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
         buildMenu = { padIndex: pad.index, x: pad.x, y: pad.y };
       }
     },
-    move: (p) => (hover = p),
+    move: (p) => {
+      hover = p;
+      guide.move(p);
+    },
     contextMenu: () => {
+      if (guideOpen) return;
       if (buildMenu) buildMenu = null;
       else if (towerMenu) towerMenu = null;
       else selectedId = null;
     },
     key(e) {
-      if (e.key === 'p' || e.key === 'P') {
+      if (guideOpen) {
+        guide.key(e);
+        return;
+      }
+      if (isKey(e, 'h')) {
+        guideOpen = true;
+        return;
+      }
+      if (isKey(e, 'p')) {
         paused = !paused;
         return;
       }
@@ -214,9 +236,20 @@ export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
       // Menus go above the top bar, wave button, tower panel and wave summary.
       const shownTower = menuTower(snap);
       if (!shownTower) towerMenu = null;
-      if (towerMenu && shownTower) drawTowerMenu(ctx, towerMenu, towerOptions(towerMenu, shownTower, snap.credits), hover);
-      if (buildMenu) drawBuildMenu(ctx, buildMenu, buildOptions(buildMenu), snap.credits, picked, hover);
-      if (paused) {
+      if (towerMenu && shownTower) {
+        const menu = towerOptions(towerMenu, shownTower, snap.credits);
+        drawTowerMenu(ctx, towerMenu, menu, hover);
+        const o = !paused && hover && towerOptionAt(menu, hover);
+        if (o) drawTooltip(ctx, towerMenu, menu.layout, towerTooltip(o, shownTower, snap.credits));
+      }
+      if (buildMenu) {
+        const menu = buildOptions(buildMenu);
+        drawBuildMenu(ctx, buildMenu, menu, snap.credits, picked, hover);
+        const type = !paused && hover && buildOptionAt(menu, hover);
+        if (type) drawTooltip(ctx, buildMenu, menu.layout, buildTooltip(type, snap.credits));
+      }
+      if (guideOpen) guide.render(ctx);
+      else if (paused) {
         drawBackdrop(ctx, true);
         drawTitle(ctx, 'Paused', 240);
         drawButtons(ctx, pauseButtons, hover);

@@ -22,10 +22,11 @@ function menuScene(draw: (ctx: CanvasRenderingContext2D) => void, buttons: () =>
   };
 }
 
-export function mainMenu(nav: { play: () => void; settings: () => void }): Scene {
+export function mainMenu(nav: { play: () => void; guide: () => void; settings: () => void }): Scene {
   const buttons = column(
     [
       { label: 'Play', onClick: nav.play },
+      { label: 'Tower guide', onClick: nav.guide },
       { label: 'Settings', onClick: nav.settings },
     ],
     330,
