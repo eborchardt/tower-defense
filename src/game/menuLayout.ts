@@ -11,8 +11,10 @@ const SAMPLES = 720;
 /** Inward slack at each end of a fanned arc, so end options don't sit exactly on the safe-area boundary. */
 const END_SLACK = (0.25 * Math.PI) / 180;
 
-/** The screen (1280 x 720) below the 40 px top bar, less an 8 px margin on every side. */
-export const MENU_SAFE_AREA = { left: 8, top: 48, right: 1272, bottom: 712 } as const;
+/** The play area: the screen (1280 x 720) below the 40 px top bar, less an 8 px margin on every side. */
+export const PLAY_AREA = { left: 8, top: 48, right: 1272, bottom: 712 } as const;
+/** Menus stay inside the play area. */
+export const MENU_SAFE_AREA = PLAY_AREA;
 
 /** True when an option centred at `p` lies fully inside the menu safe area. */
 export function optionInsideSafeArea(p: Point): boolean {
