@@ -1,0 +1,47 @@
+version: 1
+jobs:
+  BuildAndTest:
+    name: Build and test
+    runs-on: Linux-Medium
+    steps:
+      - type: script
+        name: Set up Node.js 22
+        script-content: |-
+          set -eu
+          echo "##teamcity[progressMessage 'Setting up Node.js 22']"
+          if ! command -v node >/dev/null || [ "$(node -p 'process.versions.node.split(".")[0]')" -lt 22 ]; then
+            curl -fsSL https://nodejs.org/dist/v22.12.0/node-v22.12.0-linux-x64.tar.xz | tar -xJ -C "$HOME"
+            echo "##teamcity[setParameter name='env.PATH' value='$HOME/node-v22.12.0-linux-x64/bin:$PATH']"
+          fi
+      - type: script
+        name: Install dependencies
+        script-content: |-
+          set -eu
+          echo "##teamcity[progressMessage 'Installing dependencies']"
+          node --version
+          npm ci
+      - type: script
+        name: Type check
+        script-content: |-
+          set -eu
+          echo "##teamcity[progressMessage 'Type checking']"
+          npx tsc --noEmit
+      - type: script
+        name: Unit and balance tests
+        script-content: |-
+          set -eu
+          echo "##teamcity[progressMessage 'Running Vitest']"
+          npx vitest run --reporter=default --reporter=junit --outputFile.junit=reports/junit.xml
+          echo "##teamcity[importData type='junit' path='reports/junit.xml']"
+          echo "##teamcity[buildStatus text='{build.status.text}, tests passed']"
+      - type: script
+        name: Production build
+        script-content: |-
+          set -eu
+          echo "##teamcity[progressMessage 'Building with Vite']"
+          npm run build
+    files-publication:
+      - path: dist/**
+        publish-artifact: true
+      - path: reports/**
+        publish-artifact: true
