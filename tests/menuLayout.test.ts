@@ -1,17 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { maps } from '../src/maps';
-import { layoutMenu, MENU_RADIUS, MENU_SAFE_AREA, OPTION_RADIUS, type MenuLayout } from '../src/game/menuLayout';
+import { layoutMenu, MENU_RADIUS, MENU_SAFE_AREA, OPTION_RADIUS, optionInsideSafeArea, type MenuLayout } from '../src/game/menuLayout';
 
 const safe = MENU_SAFE_AREA;
 type P = { x: number; y: number };
 
-function inside(p: P): boolean {
-  return p.x - OPTION_RADIUS >= safe.left - 1e-9 && p.x + OPTION_RADIUS <= safe.right + 1e-9
-    && p.y - OPTION_RADIUS >= safe.top - 1e-9 && p.y + OPTION_RADIUS <= safe.bottom + 1e-9;
-}
-
 function expectFits(l: MenuLayout): void {
-  for (const o of l.options) expect(inside(o), `option at ${o.x.toFixed(1)},${o.y.toFixed(1)}`).toBe(true);
+  for (const o of l.options) expect(optionInsideSafeArea(o), `option at ${o.x.toFixed(1)},${o.y.toFixed(1)}`).toBe(true);
   for (let i = 0; i < l.options.length; i++)
     for (let j = i + 1; j < l.options.length; j++) {
       const a = l.options[i], b = l.options[j];
@@ -39,6 +34,7 @@ describe('menu layout', () => {
         it(`${map.name} pad ${i}: ${n} options fit without overlapping, in clockwise order`, () => {
           const l = layoutMenu(pad, n);
           expect(l.options).toHaveLength(n);
+          expect(l.fits).toBe(true);
           expectFits(l);
           const sweep = clockwiseSweep(l, pad);
           for (let k = 1; k < n; k++) expect(sweep[k]).toBeGreaterThan(sweep[k - 1]);
@@ -83,6 +79,12 @@ describe('menu layout', () => {
     expect(l.options[4].x).toBeLessThan(pad.x);
     const sweep = clockwiseSweep(l, pad);
     for (let k = 1; k < 5; k++) expect(sweep[k]).toBeGreaterThan(sweep[k - 1]);
+  });
+
+  it('a pad where no layout fits says so, but still returns a best-effort layout', () => {
+    const l = layoutMenu({ x: 4, y: 4 }, 5);
+    expect(l.fits).toBe(false);
+    expect(l.options).toHaveLength(5);
   });
 
   it('the same input always gives the same output', () => {

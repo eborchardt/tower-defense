@@ -5,14 +5,14 @@ import { layoutMenu, OPTION_RADIUS, type MenuLayout } from './menuLayout';
 import { TOWER_COLORS, towerShape } from './render';
 
 /** Translucent band behind the options (a full disc for the full ring), plus a marker on the menu's pad. */
-function drawBackdrop(ctx: CanvasRenderingContext2D, pad: Point, l: MenuLayout): void {
-  const outer = l.radius + OPTION_RADIUS + 6;
+function drawBackdrop(ctx: CanvasRenderingContext2D, pad: Point, layout: MenuLayout): void {
+  const outer = layout.radius + OPTION_RADIUS + 6;
   ctx.beginPath();
-  if (l.full) ctx.arc(pad.x, pad.y, outer, 0, Math.PI * 2);
+  if (layout.full) ctx.arc(pad.x, pad.y, outer, 0, Math.PI * 2);
   else {
-    const overhang = (OPTION_RADIUS + 6) / l.radius; // extend the band past the end options
-    ctx.arc(pad.x, pad.y, outer, l.start - overhang, l.end + overhang);
-    ctx.arc(pad.x, pad.y, Math.max(0, l.radius - OPTION_RADIUS - 6), l.end + overhang, l.start - overhang, true);
+    const overhang = (OPTION_RADIUS + 6) / layout.radius; // extend the band past the end options
+    ctx.arc(pad.x, pad.y, outer, layout.start - overhang, layout.end + overhang);
+    ctx.arc(pad.x, pad.y, Math.max(0, layout.radius - OPTION_RADIUS - 6), layout.end + overhang, layout.start - overhang, true);
     ctx.closePath();
   }
   ctx.fillStyle = 'rgba(15, 23, 42, 0.55)';
@@ -37,24 +37,29 @@ export interface BuildMenu {
   y: number;
 }
 
+/** A menu's layout (computed once) and its options placed on it. */
+export interface PlacedMenu<T> { layout: MenuLayout; options: T[] }
+
+export type BuildOption = { type: TowerType; x: number; y: number };
+
 /** Option centres, starting at the top and going clockwise (matches keys 1-5). */
-export function buildOptions(m: BuildMenu): Array<{ type: TowerType; x: number; y: number }> {
-  const { options } = layoutMenu(m, TOWER_TYPES.length);
-  return TOWER_TYPES.map((type, i) => ({ type, ...options[i] }));
+export function buildOptions(m: BuildMenu): PlacedMenu<BuildOption> {
+  const layout = layoutMenu(m, TOWER_TYPES.length);
+  return { layout, options: TOWER_TYPES.map((type, i) => ({ type, ...layout.options[i] })) };
 }
 
-export function buildOptionAt(m: BuildMenu, p: Point): TowerType | null {
-  return buildOptions(m).find((o) => over(o, p))?.type ?? null;
+export function buildOptionAt(menu: PlacedMenu<BuildOption>, p: Point): TowerType | null {
+  return menu.options.find((o) => over(o, p))?.type ?? null;
 }
 
 export function drawBuildMenu(
-  ctx: CanvasRenderingContext2D, m: BuildMenu, credits: number, picked: TowerType, hover: Point | null,
+  ctx: CanvasRenderingContext2D, m: BuildMenu, menu: PlacedMenu<BuildOption>, credits: number, picked: TowerType, hover: Point | null,
 ): void {
   ctx.save();
-  drawBackdrop(ctx, m, layoutMenu(m, TOWER_TYPES.length));
+  drawBackdrop(ctx, m, menu.layout);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  buildOptions(m).forEach((o, i) => {
+  menu.options.forEach((o, i) => {
     const cost = TOWER_STATS[o.type].cost;
     const affordable = credits >= cost;
     const hot = over(o, hover);
@@ -103,7 +108,7 @@ export interface TowerOption {
 
 const TARGETING_SHORT = { first: 'First', last: 'Last', strongest: 'Strong', closest: 'Close' } as const;
 
-export function towerOptions(m: TowerMenu, t: TowerSnapshot, credits: number): TowerOption[] {
+export function towerOptions(m: TowerMenu, t: TowerSnapshot, credits: number): PlacedMenu<TowerOption> {
   const cost = t.upgradeCost;
   const items: Array<Omit<TowerOption, 'x' | 'y'>> = [];
   if (cost === null) items.push({ action: { kind: 'upgrade' }, label: 'Max', detail: `T${t.tier}`, enabled: false });
@@ -114,20 +119,20 @@ export function towerOptions(m: TowerMenu, t: TowerSnapshot, credits: number): T
   } else items.push({ action: { kind: 'upgrade' }, label: `T${t.tier + 1}`, detail: `${cost}`, enabled: credits >= cost });
   items.push({ action: { kind: 'targeting' }, label: TARGETING_SHORT[t.targeting], detail: 'T', enabled: true });
   items.push({ action: { kind: 'sell' }, label: 'Sell', detail: `+${t.sellValue}`, enabled: true });
-  const { options } = layoutMenu(m, items.length);
-  return items.map((it, i) => ({ ...it, ...options[i] }));
+  const layout = layoutMenu(m, items.length);
+  return { layout, options: items.map((it, i) => ({ ...it, ...layout.options[i] })) };
 }
 
-export function towerOptionAt(options: TowerOption[], p: Point): TowerOption | null {
-  return options.find((o) => over(o, p)) ?? null;
+export function towerOptionAt(menu: PlacedMenu<TowerOption>, p: Point): TowerOption | null {
+  return menu.options.find((o) => over(o, p)) ?? null;
 }
 
-export function drawTowerMenu(ctx: CanvasRenderingContext2D, m: TowerMenu, options: TowerOption[], hover: Point | null): void {
+export function drawTowerMenu(ctx: CanvasRenderingContext2D, m: TowerMenu, menu: PlacedMenu<TowerOption>, hover: Point | null): void {
   ctx.save();
-  drawBackdrop(ctx, m, layoutMenu(m, options.length));
+  drawBackdrop(ctx, m, menu.layout);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  for (const o of options) {
+  for (const o of menu.options) {
     const hot = over(o, hover);
     ctx.globalAlpha = o.enabled ? 1 : 0.35;
     ctx.beginPath();

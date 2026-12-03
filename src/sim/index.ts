@@ -150,7 +150,7 @@ export const TOWER_TIERS: Record<TowerType, [TierData, TierData]> = {
   ],
 };
 
-/** The 2 tier 3 specializations per tower type, in radial order. */
+/** The 2 tier 3 specializations per tower type, in tower menu order. */
 export const SPECIALIZATIONS: Record<TowerType, [SpecializationData, SpecializationData]> = {
   pulse: [
     { id: 'rapid', name: 'Rapid', description: 'Fires twice as fast', stats: { fireRate: 5, damage: 7 } },
