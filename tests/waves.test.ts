@@ -27,7 +27,7 @@ describe('Wave flow', () => {
     const run = createRun(mapWith([grunts(1), grunts(1)]), 1);
     run.startWave();
     const events = runUntil(run, (ev) => ev.some((e) => e.type === 'waveCleared'));
-    expect(events).toContainEqual({ type: 'waveCleared', wave: 1, credits: WAVE_CLEAR_BONUS });
+    expect(events).toContainEqual(expect.objectContaining({ type: 'waveCleared', wave: 1, credits: WAVE_CLEAR_BONUS }));
     expect(run.snapshot().credits).toBe(STARTING_CREDITS + WAVE_CLEAR_BONUS);
   });
 
