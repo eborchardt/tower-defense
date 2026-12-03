@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  ENEMY_STATS, MAX_TIER, SPECIALIZATIONS, TARGETING_MODES, TOWER_STATS, TOWER_TYPES, towerStats, upgradeCost,
+  ENEMY_DESCRIPTIONS, ENEMY_STATS, MAX_TIER, SPECIALIZATIONS, TARGETING_MODES, TOWER_DESCRIPTIONS, TOWER_STATS, TOWER_TIERS, TOWER_TYPES, towerStats, upgradeCost,
   type EnemyType, type TowerStats,
 } from '../src/sim';
 import {
@@ -33,10 +33,8 @@ describe('towerSummary', () => {
         expectMatches(t.lines, towerStats(type, tier));
       });
 
-  it('build cost is the tier 1 cost', () => {
-    expect(towerSummary('pulse', 1).cost).toBe(50);
-    expect(towerSummary('lance', 1).cost).toBe(100);
-  });
+  for (const type of TOWER_TYPES)
+    it(`${type} build cost is its tier 1 cost`, () => expect(towerSummary(type, 1).cost).toBe(TOWER_STATS[type].cost));
 
   it('only Mortar is marked as unable to hit Flyers', () => {
     const marked = TOWER_TYPES.filter((t) => towerSummary(t, 1).lines.some((l) => l.warning));
@@ -92,11 +90,50 @@ describe('enemySummary', () => {
       const e = enemySummary(type);
       const s = ENEMY_STATS[type];
       expect(e.description.length).toBeGreaterThan(0);
-      expect(num(value(e.lines, 'Health'))).toBe(s.health);
-      expect(num(value(e.lines, 'Speed'))).toBe(s.speed);
-      expect(num(value(e.lines, 'Armor'))).toBe(s.armor);
-      expect(value(e.lines, 'Flies')).toBe(s.flying ? 'Yes' : 'No');
+      expect(num(e.health)).toBe(s.health);
+      expect(num(e.speed)).toBe(s.speed);
+      expect(num(e.armor)).toBe(s.armor);
+      expect(e.flies).toBe(s.flying);
+      expect(e.notes.some((l) => l.value.includes(String(s.groupSize)))).toBe(s.groupSize > 1);
+      expect(e.notes.some((l) => l.value.includes(String(s.leakCost)))).toBe(s.leakCost > 1);
     });
+});
+
+describe('DPS', () => {
+  // Independent of statLines: shots per second times damage per shot, from the raw tables.
+  const check = (lines: TextLine[], damage: number, fireRate: number) =>
+    expect(num(value(lines, 'DPS'))).toBeCloseTo(damage * fireRate, 1);
+  for (const type of TOWER_TYPES) {
+    it(`${type} DPS at every tier`, () => {
+      let s = { ...TOWER_STATS[type] };
+      for (let tier = 1; tier <= MAX_TIER; tier++) {
+        check(towerSummary(type, tier).lines, s.damage, s.fireRate);
+        if (tier < MAX_TIER) s = { ...s, ...TOWER_TIERS[type][tier - 1].stats };
+      }
+    });
+    for (const spec of SPECIALIZATIONS[type])
+      it(`${spec.name} DPS`, () => {
+        let s = { ...TOWER_STATS[type] };
+        for (const t of TOWER_TIERS[type]) s = { ...s, ...t.stats };
+        s = { ...s, ...spec.stats };
+        check(specializationSummary(type, spec.id).lines, s.damage, s.fireRate);
+      });
+  }
+});
+
+describe('hand-written descriptions', () => {
+  it('repeat no numbers (the generated lines show them)', () => {
+    const texts = [
+      ...Object.values(TOWER_DESCRIPTIONS), ...Object.values(ENEMY_DESCRIPTIONS),
+      ...TOWER_TYPES.flatMap((t) => SPECIALIZATIONS[t].map((s) => s.description)),
+    ];
+    for (const d of texts) expect(d).not.toMatch(/\d/);
+  });
+
+  it('Rapid fires twice as fast as the tier 3 base', () => {
+    expect(SPECIALIZATIONS.pulse.find((s) => s.id === 'rapid')!.description).toBe('Fires twice as fast');
+    expect(towerStats('pulse', MAX_TIER, 'rapid').fireRate).toBe(2 * towerStats('pulse', MAX_TIER).fireRate);
+  });
 });
 
 describe('targetingText', () => {

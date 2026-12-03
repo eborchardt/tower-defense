@@ -114,34 +114,37 @@ export function specializationSummary(type: TowerType, id: Specialization): Spec
 export interface EnemySummary {
   name: string;
   description: string;
-  lines: TextLine[];
+  health: string;
+  speed: string;
+  armor: string;
+  flies: boolean;
+  /** Extra lines (group size, leak cost) shown only where they apply. */
+  notes: TextLine[];
 }
 
 export function enemySummary(type: EnemyType): EnemySummary {
   const s = ENEMY_STATS[type];
-  const lines: TextLine[] = [
-    { label: 'Health', value: fmt(s.health) },
-    { label: 'Speed', value: fmt(s.speed) },
-    { label: 'Armor', value: fmt(s.armor) },
-    { label: 'Flies', value: s.flying ? 'Yes' : 'No' },
-  ];
-  if (s.groupSize > 1) lines.push({ label: 'Group', value: `${s.groupSize} at a time` });
-  if (s.leakCost > 1) lines.push({ label: 'Leak', value: `Costs ${s.leakCost} lives` });
-  return { name: ENEMY_NAMES[type], description: ENEMY_DESCRIPTIONS[type], lines };
+  const notes: TextLine[] = [];
+  if (s.groupSize > 1) notes.push({ label: 'Group', value: `${s.groupSize} at a time` });
+  if (s.leakCost > 1) notes.push({ label: 'Leak', value: `Costs ${s.leakCost} lives` });
+  return {
+    name: ENEMY_NAMES[type], description: ENEMY_DESCRIPTIONS[type],
+    health: fmt(s.health), speed: fmt(s.speed), armor: fmt(s.armor), flies: s.flying, notes,
+  };
 }
 
-const TARGETING_INFO: Record<TargetingMode, [string, string]> = {
-  first: ['First', 'Shoots the enemy furthest along the path'],
-  last: ['Last', 'Shoots the enemy furthest back on the path'],
-  strongest: ['Strongest', 'Shoots the enemy with the most health'],
-  closest: ['Closest', 'Shoots the enemy nearest the tower'],
+const TARGETING_INFO: Record<TargetingMode, { name: string; effect: string }> = {
+  first: { name: 'First', effect: 'Shoots the enemy furthest along the path' },
+  last: { name: 'Last', effect: 'Shoots the enemy furthest back on the path' },
+  strongest: { name: 'Strongest', effect: 'Shoots the enemy with the most health' },
+  closest: { name: 'Closest', effect: 'Shoots the enemy nearest the tower' },
 };
 
 /** What the current mode does, and which mode a click (or T) switches to. */
 export function targetingText(mode: TargetingMode): { current: TextLine; next: TextLine } {
   const next = TARGETING_MODES[(TARGETING_MODES.indexOf(mode) + 1) % TARGETING_MODES.length];
   return {
-    current: { label: `Now: ${TARGETING_INFO[mode][0]}`, value: TARGETING_INFO[mode][1] },
-    next: { label: `Next: ${TARGETING_INFO[next][0]}`, value: TARGETING_INFO[next][1] },
+    current: { label: `Now: ${TARGETING_INFO[mode].name}`, value: TARGETING_INFO[mode].effect },
+    next: { label: `Next: ${TARGETING_INFO[next].name}`, value: TARGETING_INFO[next].effect },
   };
 }

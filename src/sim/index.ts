@@ -61,9 +61,9 @@ export const ENEMY_DESCRIPTIONS: Record<EnemyType, string> = {
   grunt: 'The basic enemy: average speed and health.',
   runner: 'Fast and fragile; slips past slow towers.',
   tank: 'Slow and tough; armor shrugs off small hits.',
-  swarm: 'Comes in groups of five weak enemies; splash and chains shine.',
+  swarm: 'Comes in groups of weak enemies; splash and chains shine.',
   flyer: 'Flies over the path; Mortar cannot hit it.',
-  boss: 'Huge health and armor; costs 5 lives if it leaks.',
+  boss: 'Huge health and armor; costs extra lives if it leaks.',
 };
 
 /** Steps between members of one group spawn (keeps a Swarm visibly clustered, not stacked). */
@@ -172,7 +172,7 @@ export const TOWER_TIERS: Record<TowerType, [TierData, TierData]> = {
 /** The 2 tier 3 specializations per tower type, in tower menu order. */
 export const SPECIALIZATIONS: Record<TowerType, [SpecializationData, SpecializationData]> = {
   pulse: [
-    { id: 'rapid', name: 'Rapid', description: 'Much faster, lighter shots', stats: { fireRate: 5, damage: 7 } },
+    { id: 'rapid', name: 'Rapid', description: 'Fires twice as fast', stats: { fireRate: 5, damage: 7 } },
     { id: 'heavy', name: 'Heavy', description: 'Big slow hits', stats: { damage: 22, fireRate: 1.5 } },
   ],
   arc: [

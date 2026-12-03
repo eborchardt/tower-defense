@@ -1,9 +1,10 @@
 import { maps } from './maps';
 import type { MapData } from './sim';
 import { startLoop } from './game/loop';
+import { createGuide } from './game/guide';
 import { createPlayScene } from './game/play';
 import { SceneManager } from './game/scenes';
-import { endScreen, guideScreen, mainMenu, mapSelect, settingsScreen } from './game/screens';
+import { endScreen, mainMenu, mapSelect, settingsScreen } from './game/screens';
 import { loadBestStars, loadSettings, recordStars, saveBestStars, saveSettings } from './game/save';
 import { SCREEN } from './game/ui';
 import { audio } from './game/audio';
@@ -32,7 +33,7 @@ window.addEventListener('pointerdown', unlockAudio);
 window.addEventListener('keydown', unlockAudio);
 
 const toMainMenu = () => scenes.go(mainMenu({ play: toMapSelect, guide: toGuide, settings: toSettings }));
-const toGuide = () => scenes.go(guideScreen(toMainMenu));
+const toGuide = () => scenes.go(createGuide(toMainMenu));
 const toMapSelect = () => scenes.go(mapSelect(maps, () => bestStars, { start: play, back: toMainMenu }));
 const toSettings = () =>
   scenes.go(

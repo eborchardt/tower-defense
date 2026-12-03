@@ -1,10 +1,9 @@
-// Menu screens: main menu, Tower guide, map select (best stars), settings, end of run.
+// Menu screens: main menu, map select (best stars), settings, end of run.
 import type { MapData, Run } from '../sim';
 import type { Point, Scene } from './scenes';
 import type { BestStars, Settings } from './save';
 import { column, clickButtons, drawBackdrop, drawButtons, drawTitle, SCREEN, starText } from './ui';
 import type { Button } from './ui';
-import { createGuide } from './guide';
 
 /** A static screen: a backdrop, some text, and buttons; Esc triggers onBack if given. */
 function menuScene(draw: (ctx: CanvasRenderingContext2D) => void, buttons: () => Button[], onBack?: () => void): Scene {
@@ -33,12 +32,6 @@ export function mainMenu(nav: { play: () => void; guide: () => void; settings: (
     330,
   );
   return menuScene((ctx) => drawTitle(ctx, 'Tower Defense', 220, 64, '#a78bfa'), () => buttons);
-}
-
-/** The Tower guide as its own screen (from the main menu); H, Esc and Back return. */
-export function guideScreen(back: () => void): Scene {
-  const guide = createGuide(back);
-  return { render: (ctx) => guide.render(ctx), click: (p) => guide.click(p), move: (p) => guide.move(p), key: (e) => guide.key(e) };
 }
 
 export function mapSelect(maps: MapData[], best: () => BestStars, nav: { start: (m: MapData) => void; back: () => void }): Scene {

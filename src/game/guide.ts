@@ -3,8 +3,9 @@
 import { ENEMY_STATS, MAX_TIER, SPECIALIZATIONS, TOWER_TYPES, type EnemyType, type TowerType } from '../sim';
 import { enemySummary, specializationSummary, TOWER_NAMES, towerSummary, type TextLine } from './guideText';
 import { TOWER_COLORS, towerShape } from './render';
-import type { Point } from './scenes';
-import { clickButtons, drawBackdrop, drawButtons, drawTitle, SCREEN, type Button } from './ui';
+import type { Point, Scene } from './scenes';
+import { FONT, MUTED, TEXT, WARN } from './textStyle';
+import { clickButtons, drawBackdrop, drawButtons, drawTitle, isKey, SCREEN, type Button } from './ui';
 
 type Tab = TowerType | 'enemies';
 const TABS: readonly Tab[] = [...TOWER_TYPES, 'enemies'];
@@ -15,12 +16,9 @@ const TAB_W = 180;
 const TAB_H = 48;
 const TAB_Y = 120;
 const CONTENT_X = 260;
-const TEXT = '#e2e8f0';
-const MUTED = '#94a3b8';
-const WARN = '#f87171';
-const FONT = 'Inter, system-ui, sans-serif';
 
-export interface Guide {
+/** A Scene (the main menu shows it directly) whose input methods the play scene also calls. */
+export interface Guide extends Scene {
   render(ctx: CanvasRenderingContext2D): void;
   click(p: Point): void;
   move(p: Point | null): void;
@@ -56,13 +54,13 @@ export function createGuide(onClose: () => void): Guide {
       ctx.textAlign = 'left';
       ctx.fillStyle = MUTED;
       ctx.font = `400 14px ${FONT}`;
-      ctx.fillText('←/→ or 1–6: switch tab    H or Esc: close', CONTENT_X, SCREEN.height - 24);
+      ctx.fillText(`←/→ or 1–${TABS.length}: switch tab    H or Esc: close`, CONTENT_X, SCREEN.height - 24);
     },
     click: (p) => void clickButtons([...tabButtons(), backButton], p),
     move: (p) => (hover = p),
     key(e) {
       const i = TABS.indexOf(tab);
-      if (e.key === 'h' || e.key === 'H' || e.key === 'Escape') onClose();
+      if (isKey(e, 'h') || e.key === 'Escape') onClose();
       else if (e.key === 'ArrowRight') tab = TABS[(i + 1) % TABS.length];
       else if (e.key === 'ArrowLeft') tab = TABS[(i + TABS.length - 1) % TABS.length];
       else {
@@ -93,10 +91,14 @@ function drawTower(ctx: CanvasRenderingContext2D, type: TowerType): void {
   const colX = [CONTENT_X, CONTENT_X + 160, CONTENT_X + 400, CONTENT_X + 640];
   let y = 222;
   text(ctx, 'Stat', colX[0], y, 15, MUTED, 600);
-  tiers.forEach((_, i) => text(ctx, `Tier ${i + 1}`, colX[i + 1], y, 15, MUTED, 600));
+  // The last tier is never built bare: it is the base each specialization card below builds on.
+  const tierHeader = (tier: number) => (tier === MAX_TIER ? `Tier ${tier} (base)` : `Tier ${tier}`);
+  const costText = (tier: number, cost: number) =>
+    tier === 1 ? `${cost} to build` : tier === MAX_TIER ? `+${cost} with a specialization` : `+${cost} to upgrade`;
+  tiers.forEach((_, i) => text(ctx, tierHeader(i + 1), colX[i + 1], y, 15, MUTED, 600));
   y += 28;
   text(ctx, 'Cost', colX[0], y);
-  tiers.forEach((t, i) => text(ctx, i === 0 ? `${t.cost} to build` : `+${t.cost} to upgrade`, colX[i + 1], y));
+  tiers.forEach((t, i) => text(ctx, costText(i + 1, t.cost), colX[i + 1], y));
   const labels: string[] = [];
   for (const t of tiers) for (const l of t.lines) if (!labels.includes(l.label)) labels.push(l.label);
   for (const label of labels) {
@@ -110,7 +112,7 @@ function drawTower(ctx: CanvasRenderingContext2D, type: TowerType): void {
 
   // Specialization cards.
   const cardY = Math.max(y + 30, 470);
-  text(ctx, `Tier ${MAX_TIER} specializations (choose one)`, CONTENT_X, cardY - 10, 15, MUTED, 600);
+  text(ctx, `Tier ${MAX_TIER} specializations (choose one; each modifies the Tier ${MAX_TIER} base above)`, CONTENT_X, cardY - 10, 15, MUTED, 600);
   SPECIALIZATIONS[type].forEach((s, i) => {
     const sum = specializationSummary(type, s.id);
     const x = CONTENT_X + i * 490;
@@ -151,13 +153,11 @@ function drawEnemies(ctx: CanvasRenderingContext2D): void {
     const e = enemySummary(type);
     y += 30;
     text(ctx, e.name, CONTENT_X, y, 17, TEXT, 600);
-    cols.forEach((c, i) => {
-      const l = e.lines.find((l) => l.label === c)!;
-      text(ctx, l.value, colX(i), y, 16, c === 'Flies' && l.value === 'Yes' ? '#fbbf24' : TEXT);
-    });
+    [e.health, e.speed, e.armor].forEach((v, i) => text(ctx, v, colX(i), y, 16));
+    text(ctx, e.flies ? 'Yes' : 'No', colX(3), y, 16, e.flies ? '#fbbf24' : TEXT);
     text(ctx, e.description, colX(cols.length), y, 15, MUTED);
     y += 20;
-    const extra = e.lines.filter((l) => !cols.includes(l.label)).map((l) => l.value).join(' · ');
+    const extra = e.notes.map((l) => l.value).join(' · ');
     if (extra) text(ctx, extra, colX(cols.length), y, 13, MUTED);
   }
 }

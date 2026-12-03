@@ -61,3 +61,6 @@ export function drawTitle(ctx: CanvasRenderingContext2D, text: string, y: number
 }
 
 export const starText = (n: number) => '★'.repeat(n) + '☆'.repeat(3 - n);
+
+/** True when `e` is the letter key `letter`, with or without Shift / Caps Lock. */
+export const isKey = (e: KeyboardEvent, letter: string) => e.key.toLowerCase() === letter.toLowerCase();

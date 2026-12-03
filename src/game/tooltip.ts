@@ -1,10 +1,11 @@
-// Hover tooltips for build menu and tower menu options. Placed beside the menu, on the side facing the
-// screen centre, kept inside the menu safe area, and drawn above everything else.
-import { type Point, type TowerSnapshot, type TowerType } from '../sim';
+// Hover tooltips for build menu and tower menu options. Placed by placeTooltip beside the menu (never over
+// its options where there is room), kept inside the menu safe area, and drawn above everything else.
+import { MAX_TIER, type Point, type TowerSnapshot, type TowerType } from '../sim';
 import { specializationSummary, targetingText, tierChange, towerSummary, type TextLine } from './guideText';
-import { MENU_SAFE_AREA, OPTION_RADIUS, type MenuLayout } from './menuLayout';
+import type { MenuLayout } from './menuLayout';
 import type { TowerOption } from './menus';
-import { SCREEN } from './ui';
+import { FONT, MUTED, TEXT, WARN } from './textStyle';
+import { placeTooltip, TOOLTIP_WIDTH } from './tooltipPlacement';
 
 export interface Tooltip {
   title: string;
@@ -14,38 +15,41 @@ export interface Tooltip {
   need?: number;
 }
 
-const shortfall = (cost: number, credits: number) => (credits >= cost ? undefined : cost - credits);
+/** A Cost line plus the shortfall, for anything bought with `cost` credits. */
+const priced = (cost: number, credits: number, lines: TextLine[]): Pick<Tooltip, 'lines' | 'need'> => ({
+  lines: [{ label: 'Cost', value: `${cost}` }, ...lines],
+  need: credits >= cost ? undefined : cost - credits,
+});
 
 export function buildTooltip(type: TowerType, credits: number): Tooltip {
-  const t = towerSummary(type, 1);
-  return { title: t.name, description: t.description, lines: [{ label: 'Cost', value: `${t.cost}` }, ...t.lines], need: shortfall(t.cost, credits) };
+  const summary = towerSummary(type, 1);
+  return { title: summary.name, description: summary.description, ...priced(summary.cost, credits, summary.lines) };
 }
 
-export function towerTooltip(o: TowerOption, t: TowerSnapshot, credits: number): Tooltip {
-  const a = o.action;
-  if (a.kind === 'specialize') {
-    const s = specializationSummary(t.type, a.specialization);
-    return { title: `${s.name} (tier 3)`, description: s.description, lines: [{ label: 'Cost', value: `${s.cost}` }, ...s.changes], need: shortfall(s.cost, credits) };
+export function towerTooltip(option: TowerOption, tower: TowerSnapshot, credits: number): Tooltip {
+  const action = option.action;
+  if (action.kind === 'specialize') {
+    const spec = specializationSummary(tower.type, action.specialization);
+    return { title: `${spec.name} (tier ${MAX_TIER})`, description: spec.description, ...priced(spec.cost, credits, spec.changes) };
   }
-  if (a.kind === 'upgrade') {
-    const c = tierChange(t.type, t.tier);
-    if (!c) return { title: 'Max tier', lines: [{ label: 'Tier', value: `${t.tier}` }] };
-    return { title: `Upgrade to tier ${c.to}`, lines: [{ label: 'Cost', value: `${c.cost}` }, ...c.lines], need: shortfall(c.cost, credits) };
+  if (action.kind === 'upgrade') {
+    const change = tierChange(tower.type, tower.tier);
+    if (!change) return { title: 'Max tier', lines: [{ label: 'Tier', value: `${tower.tier}` }] };
+    return { title: `Upgrade to tier ${change.to}`, ...priced(change.cost, credits, change.lines) };
   }
-  if (a.kind === 'targeting') {
-    const m = targetingText(t.targeting);
-    return { title: 'Targeting (T)', lines: [m.current, m.next] };
+  if (action.kind === 'targeting') {
+    const modes = targetingText(tower.targeting);
+    return { title: 'Targeting (T)', lines: [modes.current, modes.next] };
   }
-  return { title: 'Sell (S)', lines: [{ label: 'Refund', value: `${t.sellValue} credits` }] };
+  return { title: 'Sell (S)', lines: [{ label: 'Refund', value: `${tower.sellValue} credits` }] };
 }
 
-const W = 300;
+const W = TOOLTIP_WIDTH;
 const PAD = 12;
 const TITLE_H = 22;
 const DESC_H = 20;
 const LINE_H = 19;
 const LABEL_W = 86;
-const FONT = 'system-ui, sans-serif';
 
 /** Wraps text into lines that fit `width`. */
 function wrap(ctx: CanvasRenderingContext2D, s: string, width: number): string[] {
@@ -62,7 +66,7 @@ function wrap(ctx: CanvasRenderingContext2D, s: string, width: number): string[]
   return out;
 }
 
-export function drawTooltip(ctx: CanvasRenderingContext2D, pad: Point, layout: MenuLayout, tip: Tooltip): void {
+export function drawTooltip(ctx: CanvasRenderingContext2D, anchor: Point, layout: MenuLayout, tip: Tooltip): void {
   ctx.save();
   ctx.font = `400 13px ${FONT}`;
   const desc = tip.description ? wrap(ctx, tip.description, W - 2 * PAD) : [];
@@ -70,13 +74,7 @@ export function drawTooltip(ctx: CanvasRenderingContext2D, pad: Point, layout: M
   const rows = valueLines.reduce((n, v) => n + v.length, 0) + (tip.need ? 1 : 0);
   const h = PAD * 2 + TITLE_H + desc.length * DESC_H + rows * LINE_H;
 
-  // Beside the menu, towards the screen centre; clamped into the safe area.
-  const reach = layout.radius + OPTION_RADIUS + 10;
-  const s = MENU_SAFE_AREA;
-  let x = pad.x < SCREEN.width / 2 ? pad.x + reach : pad.x - reach - W;
-  let y = pad.y - h / 2;
-  x = Math.min(Math.max(x, s.left), s.right - W);
-  y = Math.min(Math.max(y, s.top), s.bottom - h);
+  const { x, y } = placeTooltip(anchor, layout, h);
 
   ctx.fillStyle = 'rgba(15, 23, 42, 0.95)';
   ctx.strokeStyle = 'rgba(148, 163, 184, 0.7)';
@@ -90,19 +88,19 @@ export function drawTooltip(ctx: CanvasRenderingContext2D, pad: Point, layout: M
   ctx.textBaseline = 'top';
   let cy = y + PAD;
   ctx.font = `700 15px ${FONT}`;
-  ctx.fillStyle = '#e2e8f0';
+  ctx.fillStyle = TEXT;
   ctx.fillText(tip.title, x + PAD, cy);
   cy += TITLE_H;
   ctx.font = `400 13px ${FONT}`;
-  ctx.fillStyle = '#94a3b8';
+  ctx.fillStyle = MUTED;
   for (const d of desc) {
     ctx.fillText(d, x + PAD, cy);
     cy += DESC_H;
   }
   tip.lines.forEach((l, i) => {
-    ctx.fillStyle = '#94a3b8';
+    ctx.fillStyle = MUTED;
     ctx.fillText(l.label, x + PAD, cy);
-    ctx.fillStyle = l.warning ? '#f87171' : '#e2e8f0';
+    ctx.fillStyle = l.warning ? WARN : TEXT;
     for (const v of valueLines[i]) {
       ctx.fillText(v, x + PAD + LABEL_W, cy);
       cy += LINE_H;
@@ -110,7 +108,7 @@ export function drawTooltip(ctx: CanvasRenderingContext2D, pad: Point, layout: M
   });
   if (tip.need) {
     ctx.font = `700 13px ${FONT}`;
-    ctx.fillStyle = '#f87171';
+    ctx.fillStyle = WARN;
     ctx.fillText(`Need ${tip.need} more credits`, x + PAD, cy);
   }
   ctx.restore();

@@ -12,7 +12,7 @@ import { TOWER_COLORS } from './render';
 import { drawSummary, overSummary, summaryExpired, type WaveSummary } from './summary';
 import { createGuide } from './guide';
 import { buildTooltip, drawTooltip, towerTooltip } from './tooltip';
-import { column, clickButtons, drawBackdrop, drawButtons, drawTitle, SCREEN, type Button } from './ui';
+import { column, clickButtons, drawBackdrop, drawButtons, drawTitle, isKey, SCREEN, type Button } from './ui';
 
 export interface PlayHandlers {
   fx: () => FxOptions;
@@ -159,11 +159,11 @@ export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
         guide.key(e);
         return;
       }
-      if (e.key === 'h' || e.key === 'H') {
+      if (isKey(e, 'h')) {
         guideOpen = true;
         return;
       }
-      if (e.key === 'p' || e.key === 'P') {
+      if (isKey(e, 'p')) {
         paused = !paused;
         return;
       }
