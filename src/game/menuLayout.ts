@@ -23,7 +23,38 @@ export function optionInsideSafeArea(p: Point): boolean {
     && p.y - OPTION_RADIUS >= s.top && p.y + OPTION_RADIUS <= s.bottom;
 }
 
+/** The sizes a menu is laid out with, in map units, and the area its options stay inside. */
+export interface MenuSize {
+  optionRadius: number;
+  menuRadius: number;
+  maxRadius: number;
+  safeArea: { left: number; top: number; right: number; bottom: number };
+}
+
+/** Desktop and tablet sizes. */
+export const DESKTOP_MENU: MenuSize = { optionRadius: OPTION_RADIUS, menuRadius: MENU_RADIUS, maxRadius: MAX_MENU_RADIUS, safeArea: MENU_SAFE_AREA };
+
+/** Mobile view option radius, in CSS px (so options are 44 CSS px across). */
+export const MOBILE_OPTION_CSS = 22;
+
+/**
+ * Mobile view sizes at a given map scale (CSS px per map unit): options of 22 CSS px radius, the ring grown by the
+ * same factor, a larger maximum ring, and the map's own rectangle as the safe area (nothing covers the map).
+ */
+export function mobileMenuSize(mapScale: number): MenuSize {
+  const optionRadius = MOBILE_OPTION_CSS / mapScale;
+  const k = optionRadius / OPTION_RADIUS;
+  return { optionRadius, menuRadius: MENU_RADIUS * k, maxRadius: MAX_MENU_RADIUS * k * 2, safeArea: { left: 0, top: 0, right: 1280, bottom: 720 } };
+}
+
+const inside = (p: Point, size: MenuSize): boolean => {
+  const s = size.safeArea, r = size.optionRadius;
+  return p.x - r >= s.left && p.x + r <= s.right && p.y - r >= s.top && p.y + r <= s.bottom;
+};
+
 export interface MenuLayout {
+  /** Radius of each option, in map units. */
+  optionRadius: number;
   /** Option centres in clockwise order. */
   options: Point[];
   radius: number;
@@ -40,18 +71,21 @@ export interface MenuLayout {
  * Full ring clockwise from 12 o'clock where it fits. Otherwise the options spread evenly, in order, across
  * the widest arc where they stay inside the safe area, growing the radius if neighbours would overlap.
  */
-export function layoutMenu(pad: Point, count: number): MenuLayout {
+export function layoutMenu(pad: Point, count: number, size: MenuSize = DESKTOP_MENU): MenuLayout {
   const at = (a: number, r: number): Point => ({ x: pad.x + r * Math.cos(a), y: pad.y + r * Math.sin(a) });
 
   const ringStart = -Math.PI / 2;
-  const ring = Array.from({ length: count }, (_, i) => at(ringStart + (i / count) * Math.PI * 2, MENU_RADIUS));
+  const R = size.menuRadius, optionRadius = size.optionRadius;
+  const ok = (p: Point) => inside(p, size);
+  const ring = Array.from({ length: count }, (_, i) => at(ringStart + (i / count) * Math.PI * 2, R));
   const fullRing = (fits: boolean): MenuLayout =>
-    ({ options: ring, radius: MENU_RADIUS, full: true, fits, start: ringStart, end: ringStart + Math.PI * 2 });
-  if (ring.every(optionInsideSafeArea)) return fullRing(true);
+    ({ optionRadius, options: ring, radius: R, full: true, fits, start: ringStart, end: ringStart + Math.PI * 2 });
+  if (ring.every(ok)) return fullRing(true);
 
   let best: MenuLayout | null = null;
-  for (let r = MENU_RADIUS; r <= MAX_MENU_RADIUS; r += RADIUS_STEP) {
-    const arc = widestFreeArc((a) => optionInsideSafeArea(at(a, r)));
+  const stepR = RADIUS_STEP * (optionRadius / OPTION_RADIUS);
+  for (let r = R; r <= size.maxRadius + 1e-9; r += stepR) {
+    const arc = widestFreeArc((a) => ok(at(a, r)));
     if (arc.kind === 'none') continue;
     let start: number, end: number;
     if (arc.kind === 'all') {
@@ -65,8 +99,10 @@ export function layoutMenu(pad: Point, count: number): MenuLayout {
     }
     const step = count > 1 ? (end - start) / (count - 1) : 0;
     const options = Array.from({ length: count }, (_, i) => at(start + i * step, r));
-    const separated = count < 2 || 2 * r * Math.sin(step / 2) >= 2 * OPTION_RADIUS;
-    best = { options, radius: r, full: false, fits: separated, start, end };
+    // Neighbours along the arc, and the first and last options across the gap where the arc nearly closes.
+    const chord = (a: number) => 2 * r * Math.sin(Math.min(a, Math.PI) / 2);
+    const separated = count < 2 || (chord(step) >= 2 * optionRadius && chord(2 * Math.PI - (end - start)) >= 2 * optionRadius);
+    best = { optionRadius, options, radius: r, full: false, fits: separated, start, end };
     if (separated) return best;
   }
   // Nothing fits even at the largest radius: fall back to the last attempt (or the ring).

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { maps } from '../src/maps';
-import { layoutMenu, MENU_RADIUS, MENU_SAFE_AREA, OPTION_RADIUS, optionInsideSafeArea, type MenuLayout } from '../src/game/menuLayout';
+import { viewLayout } from '../src/game/mobileView';
+import { layoutMenu, mobileMenuSize, MENU_RADIUS, MENU_SAFE_AREA, OPTION_RADIUS, optionInsideSafeArea, type MenuLayout } from '../src/game/menuLayout';
 
 const safe = MENU_SAFE_AREA;
 type P = { x: number; y: number };
@@ -85,6 +86,40 @@ describe('menu layout', () => {
     const l = layoutMenu({ x: 4, y: 4 }, 5);
     expect(l.fits).toBe(false);
     expect(l.options).toHaveLength(5);
+  });
+
+  describe('with Mobile view sizes', () => {
+    const phones: Array<[string, { width: number; height: number }]> = [
+      ['844 x 390', { width: 844, height: 390 }],
+      ['932 x 430', { width: 932, height: 430 }],
+      ['667 x 375', { width: 667, height: 375 }],
+    ];
+    for (const [name, win] of phones) {
+      const l = viewLayout(win, { top: 0, right: 0, bottom: 0, left: 0 }, true);
+      const size = mobileMenuSize(l.map.scale);
+      it(`${name}: options are at least 44 CSS px across`, () => {
+        expect(2 * size.optionRadius * l.map.scale).toBeGreaterThanOrEqual(44 - 1e-9);
+      });
+      it(`${name}: every pad of every map gets options inside the map that don't overlap`, () => {
+        for (const map of maps)
+          map.pads.forEach((pad, i) => {
+            for (const n of [5, 4, 3]) {
+              const m = layoutMenu(pad, n, size);
+              expect(m.fits, `${map.name} pad ${i}, ${n} options`).toBe(true);
+              expect(m.optionRadius).toBe(size.optionRadius);
+              for (const o of m.options) {
+                expect(o.x - size.optionRadius).toBeGreaterThanOrEqual(0);
+                expect(o.y - size.optionRadius).toBeGreaterThanOrEqual(0);
+                expect(o.x + size.optionRadius).toBeLessThanOrEqual(1280);
+                expect(o.y + size.optionRadius).toBeLessThanOrEqual(720);
+              }
+              for (let a = 0; a < n; a++)
+                for (let b = a + 1; b < n; b++)
+                  expect(Math.hypot(m.options[a].x - m.options[b].x, m.options[a].y - m.options[b].y)).toBeGreaterThanOrEqual(2 * size.optionRadius - 1e-9);
+            }
+          });
+      });
+    }
   });
 
   it('the same input always gives the same output', () => {

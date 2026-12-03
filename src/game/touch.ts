@@ -46,6 +46,14 @@ export function pressEnd(down: PressPoint, up: PressPoint): 'tap' | 'longPress' 
   return s === 'pending' ? 'tap' : s === 'drag' ? 'none' : 'longPress';
 }
 
+/** In the Mobile view a tap this close (CSS px) to a pad's centre counts as that pad. */
+export const PAD_REACH_CSS = 22;
+
+/** Mobile view: the pad nearest a tap at p (map units) within 22 CSS px, at map scale `scale` (CSS px per unit). */
+export function padAtTap<T extends { x: number; y: number }>(pads: T[], p: { x: number; y: number }, scale: number): T | null {
+  return nearestWithin(pads, p, PAD_REACH_CSS / scale);
+}
+
 /** The option nearest p within `reach` of its centre, or null. */
 export function nearestWithin<T extends { x: number; y: number }>(options: T[], p: { x: number; y: number }, reach: number): T | null {
   let best: T | null = null;

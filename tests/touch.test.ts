@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { inRect } from '../src/game/rect';
-import { fitScreen, isPortrait, portraitFit, LONG_PRESS_MS, pressEnd, pressState, TOUCH_MARGIN } from '../src/game/touch';
+import { fitScreen, isPortrait, padAtTap, portraitFit, LONG_PRESS_MS, pressEnd, pressState, TOUCH_MARGIN } from '../src/game/touch';
 import { buildOptionAt, buildOptions, towerOptionAt, towerOptions } from '../src/game/menus';
 import { OPTION_RADIUS } from '../src/game/menuLayout';
 import type { TowerSnapshot } from '../src/sim';
@@ -90,5 +90,20 @@ describe('point in a Rect', () => {
     expect(inRect(r, { x: 40, y: 60 })).toBe(true);
     expect(inRect(r, { x: 41, y: 30 })).toBe(false);
     expect(inRect(r, { x: 20, y: 19 })).toBe(false);
+  });
+});
+
+describe('tapping a pad in the Mobile view', () => {
+  const pads = [{ index: 0, x: 100, y: 100 }, { index: 1, x: 160, y: 100 }];
+  const scale = 0.5; // 22 CSS px reach = 44 map units
+  it('a tap within 22 CSS px of a pad centre picks it', () => {
+    expect(padAtTap(pads, { x: 100, y: 143 }, scale)?.index).toBe(0);
+  });
+  it('a tap further than that picks nothing', () => {
+    expect(padAtTap(pads, { x: 100, y: 145 }, scale)).toBeNull();
+  });
+  it('the nearest pad wins when a tap is near two', () => {
+    expect(padAtTap(pads, { x: 131, y: 100 }, scale)?.index).toBe(1);
+    expect(padAtTap(pads, { x: 129, y: 100 }, scale)?.index).toBe(0);
   });
 });
