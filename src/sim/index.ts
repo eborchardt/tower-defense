@@ -10,6 +10,8 @@ export const STEP_HZ = 60;
 export const STEP_SECONDS = 1 / STEP_HZ;
 export const STARTING_LIVES = 20;
 export const STARTING_CREDITS = 100;
+/** Credits paid when every enemy of a wave has been defeated or has leaked. */
+export const WAVE_CLEAR_BONUS = 25;
 
 export interface PadData {
   x: number;
@@ -74,6 +76,11 @@ export interface MapData {
   waves: WaveData[];
 }
 
+/** Stars for a won run with the given lives left: 3 at 18-20, 2 at 10-17, 1 at 1-9. */
+export function starsFor(lives: number): number {
+  return lives >= 18 ? 3 : lives >= 10 ? 2 : lives >= 1 ? 1 : 0;
+}
+
 export type RunStatus = 'playing' | 'won' | 'lost';
 
 export interface PadSnapshot {
@@ -112,6 +119,8 @@ export interface Snapshot {
   score: number;
   wave: number;
   status: RunStatus;
+  /** Stars earned; 0 until the run is won. */
+  stars: number;
   /** Total waves on this map (for "wave X/N"). */
   waveCount: number;
   pads: PadSnapshot[];
@@ -124,6 +133,8 @@ export type SimEvent =
   | { type: 'enemySpawned'; enemyId: number; enemy: EnemyType; wave: number }
   | { type: 'leak'; enemyId: number; enemy: EnemyType; livesLost: number; lives: number }
   | { type: 'runLost' }
+  | { type: 'runWon'; lives: number; stars: number }
+  | { type: 'waveCleared'; wave: number; credits: number }
   | { type: 'shot'; towerId: number; tower: TowerType; enemyId: number; damage: number; from: Point; to: Point }
   | { type: 'defeat'; enemyId: number; enemy: EnemyType; credits: number; score: number; x: number; y: number };
 
@@ -162,6 +173,7 @@ interface Located {
 
 interface Enemy {
   id: number;
+  wave: number;
   type: EnemyType;
   progress: number;
   health: number;
@@ -185,12 +197,29 @@ export function createRun(map: MapData, seed: number): Run {
   let nextTowerId = 1;
   const grid = new SpatialGrid<Located>();
   let pending: PendingSpawn[] = [];
+  /** Enemies of each wave not yet defeated or leaked (pending + on path), keyed by wave. */
+  const remaining = new Map<number, number>();
+
+  function enemyGone(e: Enemy, events: SimEvent[]) {
+    const left = remaining.get(e.wave)! - 1;
+    remaining.set(e.wave, left);
+    if (left > 0 || state.status !== 'playing') return;
+    remaining.delete(e.wave);
+    state.credits += WAVE_CLEAR_BONUS;
+    events.push({ type: 'waveCleared', wave: e.wave, credits: WAVE_CLEAR_BONUS });
+    if (state.wave === map.waves.length && remaining.size === 0) {
+      state.status = 'won';
+      state.stars = starsFor(state.lives);
+      events.push({ type: 'runWon', lives: state.lives, stars: state.stars });
+    }
+  }
   const state = {
     credits: STARTING_CREDITS,
     lives: STARTING_LIVES,
     score: 0,
     wave: 0,
     status: 'playing' as RunStatus,
+    stars: 0,
   };
 
   function fireTowers(events: SimEvent[]) {
@@ -222,6 +251,7 @@ export function createRun(map: MapData, seed: number): Run {
         state.credits += es.bounty;
         state.score += es.score;
         events.push({ type: 'defeat', enemyId: e.id, enemy: e.type, credits: es.bounty, score: es.score, x: target.x, y: target.y });
+        enemyGone(e, events);
       }
     }
   }
@@ -233,11 +263,15 @@ export function createRun(map: MapData, seed: number): Run {
     startWave() {
       if (state.status !== 'playing') return { ok: false, reason: 'run-over' };
       if (state.wave >= map.waves.length) return { ok: false, reason: 'no-more-waves' };
+      if (pending.some((p) => p.wave === state.wave)) return { ok: false, reason: 'still-spawning' };
+      // Early call: 1 credit per enemy still on the path (0 on a normal start).
+      state.credits += enemies.length;
       const wave = ++state.wave;
       for (const g of map.waves[wave - 1].groups) {
         for (let k = 0; k < g.count; k++) {
           const at = stepCount + Math.round(((g.delay ?? 0) + k * g.interval) * STEP_HZ);
           pending.push({ at, enemy: g.enemy, wave });
+          remaining.set(wave, (remaining.get(wave) ?? 0) + 1);
         }
       }
       pending.sort((a, b) => a.at - b.at);
@@ -261,7 +295,7 @@ export function createRun(map: MapData, seed: number): Run {
       if (state.status !== 'playing') return events;
       while (pending.length && pending[0].at <= stepCount) {
         const p = pending.shift()!;
-        const e: Enemy = { id: nextEnemyId++, type: p.enemy, progress: 0, health: ENEMY_STATS[p.enemy].health };
+        const e: Enemy = { id: nextEnemyId++, wave: p.wave, type: p.enemy, progress: 0, health: ENEMY_STATS[p.enemy].health };
         enemies.push(e);
         events.push({ type: 'enemySpawned', enemyId: e.id, enemy: e.type, wave: p.wave });
       }
@@ -279,6 +313,7 @@ export function createRun(map: MapData, seed: number): Run {
             events.push({ type: 'runLost' });
             break;
           }
+          enemyGone(e, events);
         }
       }
       if (state.status === 'playing') fireTowers(events);

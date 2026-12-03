@@ -78,6 +78,9 @@ export function drawTopBar(ctx: CanvasRenderingContext2D, run: Run): void {
   if (s.status === 'lost') {
     ctx.textAlign = 'right';
     ctx.fillText('Run lost', run.map.width - 16, 20);
+  } else if (s.status === 'won') {
+    ctx.textAlign = 'right';
+    ctx.fillText(`Run won ${'*'.repeat(s.stars)}`, run.map.width - 16, 20);
   }
 }
 
