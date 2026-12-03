@@ -24,11 +24,13 @@ export function optionInsideSafeArea(p: Point): boolean {
 }
 
 /** The sizes a menu is laid out with, in map units, and the area its options stay inside. */
+export interface SafeArea { left: number; top: number; right: number; bottom: number }
+
 export interface MenuSize {
   optionRadius: number;
   menuRadius: number;
   maxRadius: number;
-  safeArea: { left: number; top: number; right: number; bottom: number };
+  safeArea: SafeArea;
 }
 
 /** Desktop and tablet sizes. */

@@ -2,7 +2,7 @@
 // its options where there is room), kept inside the menu safe area, and drawn above everything else.
 import { MAX_TIER, type Point, type TowerSnapshot, type TowerType } from '../sim';
 import { specializationSummary, targetingText, tierChange, towerSummary, type TextLine } from './guideText';
-import { MENU_SAFE_AREA, OPTION_RADIUS, type MenuLayout } from './menuLayout';
+import { OPTION_RADIUS, type MenuLayout, type SafeArea } from './menuLayout';
 import type { Rect } from './rect';
 import type { TowerOption } from './menus';
 import { FONT, MUTED, TEXT, WARN } from './textStyle';
@@ -74,7 +74,7 @@ function wrap(ctx: CanvasRenderingContext2D, s: string, width: number): string[]
 }
 
 /** Mobile view: draw the tooltip `zoom` times bigger, kept inside `safe`. */
-export interface TooltipPlace { zoom: number; safe: typeof MENU_SAFE_AREA }
+export interface TooltipPlace { zoom: number; safe: SafeArea }
 
 export function drawTooltip(ctx: CanvasRenderingContext2D, anchor: Point, layout: MenuLayout, tip: Tooltip, place?: TooltipPlace): void {
   ctx.save();

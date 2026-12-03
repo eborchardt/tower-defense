@@ -28,6 +28,14 @@ describe('the tap and synthetic click rule', () => {
 });
 
 describe('pointer input', () => {
+  it('a tap reaches the scene in both map units and UI units', () => {
+    const click = vi.fn();
+    const input = createPointerInput(() => ({ render: () => {}, click }));
+    input.down(at('touch', 0, { ui: { x: 30, y: 40 } }));
+    input.up(at('touch', 80, { ui: { x: 30, y: 40 } }));
+    expect(click).toHaveBeenCalledWith({ x: 200, y: 200 }, true, { x: 30, y: 40 });
+  });
+
   it("one tap produces exactly one action, even with the browser's synthesized mouse events after it", () => {
     const { calls, input } = recorder();
     input.down(at('touch', 0));

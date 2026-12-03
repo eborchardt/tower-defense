@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { viewLayout } from '../src/game/mobileView';
+import { mobileButtonAt } from '../src/game/mobileHud';
 
 const none = { top: 0, right: 0, bottom: 0, left: 0 };
 
@@ -45,6 +46,16 @@ describe('the side rail and the taller top bar', () => {
   it('uses the taller top bar above the map without that width', () => {
     const l = viewLayout({ width: 667, height: 375 }, none, true);
     expect(l).toMatchObject({ mobile: true, ui: { place: 'top' } });
+  });
+
+  it('a point on a rail button is that button; the wave button only while a wave can start', () => {
+    const l = viewLayout({ width: 844, height: 390 }, none, true);
+    if (!l.mobile) throw new Error('expected the mobile view');
+    const centre = (r: R) => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
+    expect(mobileButtonAt(l.ui, centre(l.ui.buttons.mute), true)).toBe('mute');
+    expect(mobileButtonAt(l.ui, centre(l.ui.buttons.wave), true)).toBe('wave');
+    expect(mobileButtonAt(l.ui, centre(l.ui.buttons.wave), false)).toBeNull();
+    expect(mobileButtonAt(l.ui, centre(l.ui.readouts.lives), true)).toBeNull();
   });
 
   for (const [name, win, insets] of phones)
