@@ -6,6 +6,7 @@ import { SceneManager } from './game/scenes';
 import { endScreen, mainMenu, mapSelect, settingsScreen } from './game/screens';
 import { loadBestStars, loadSettings, recordStars, saveBestStars, saveSettings } from './game/save';
 import { SCREEN } from './game/ui';
+import { audio } from './game/audio';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
 const ctx = canvas.getContext('2d')!;
@@ -25,6 +26,10 @@ resize();
 let bestStars = loadBestStars();
 let settings = loadSettings();
 let settingsSaved = true;
+audio.setVolumes(settings);
+const unlockAudio = () => audio.unlock();
+window.addEventListener('pointerdown', unlockAudio);
+window.addEventListener('keydown', unlockAudio);
 
 const toMainMenu = () => scenes.go(mainMenu({ play: toMapSelect, settings: toSettings }));
 const toMapSelect = () => scenes.go(mapSelect(maps, () => bestStars, { start: play, back: toMainMenu }));
@@ -34,6 +39,7 @@ const toSettings = () =>
       settings,
       (s) => {
         settings = s;
+        audio.setVolumes(s);
         settingsSaved = saveSettings(s);
         toSettings();
       },

@@ -5,6 +5,8 @@ import { drawEnemies, drawMap, drawTopBar, drawTowers, PAD_RADIUS, ShotFx } from
 import { drawRange, drawTowerPanel } from './selection';
 import { drawRadial, radialSlotAt, type RadialMenu } from './radial';
 import type { Scene } from './scenes';
+import { audio } from './audio';
+import { cuesFor } from './cues';
 import { column, clickButtons, drawBackdrop, drawButtons, drawTitle } from './ui';
 
 export interface PlayHandlers {
@@ -36,11 +38,19 @@ export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
 
   const padAt = (p: { x: number; y: number }) =>
     run.snapshot().pads.find((pad) => Math.hypot(pad.x - p.x, pad.y - p.y) <= PAD_RADIUS);
+  const tryBuild = (padIndex: number, type: TowerType) => {
+    if (run.build(padIndex, type).ok) {
+      radial = null;
+      audio.play('build');
+    } else audio.play('error');
+  };
   const selected = () => run.snapshot().towers.find((t) => t.id === selectedId);
 
   return {
     step() {
-      shots.push(run.step());
+      const events = run.step();
+      shots.push(events);
+      audio.playAll(cuesFor(events));
       if (!ended && run.snapshot().status !== 'playing') {
         ended = true;
         h.onEnd(run);
@@ -56,7 +66,7 @@ export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
         const slot = radialSlotAt(radial, p);
         if (slot) {
           picked = slot;
-          if (run.build(radial.padIndex, slot).ok) radial = null;
+          tryBuild(radial.padIndex, slot);
           return;
         }
         radial = null;
@@ -89,7 +99,7 @@ export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
       const n = Number(e.key);
       if (Number.isInteger(n) && n >= 1 && n <= TOWER_TYPES.length) {
         picked = TOWER_TYPES[n - 1];
-        if (radial && run.build(radial.padIndex, picked).ok) radial = null;
+        if (radial) tryBuild(radial.padIndex, picked);
       }
       if (e.key === 'f' || e.key === 'F') speed = nextSpeed(speed);
       if (e.key === 'Tab') {
@@ -101,10 +111,13 @@ export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
         }
       }
       if (e.key === 't' || e.key === 'T') if (selectedId !== null) run.cycleTargeting(selectedId);
-      if (e.key === 's' || e.key === 'S') if (selectedId !== null && run.sell(selectedId).ok) selectedId = null;
+      if (e.key === 's' || e.key === 'S') if (selectedId !== null && run.sell(selectedId).ok) {
+        selectedId = null;
+        audio.play('sell');
+      }
       if (e.code === 'Space') {
         e.preventDefault();
-        run.startWave();
+        audio.play(run.startWave().ok ? 'waveStart' : 'error');
       }
     },
     render(ctx) {
