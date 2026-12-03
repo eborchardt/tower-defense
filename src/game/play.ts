@@ -9,6 +9,7 @@ import { audio } from './audio';
 import { cuesFor } from './cues';
 import { drawGlow, FxLayer, type FxOptions } from './fx';
 import { TOWER_COLORS } from './render';
+import { drawSummary, overSummary, summaryExpired, type WaveSummary } from './summary';
 import { column, clickButtons, drawBackdrop, drawButtons, drawTitle, SCREEN, type Button } from './ui';
 
 export interface PlayHandlers {
@@ -29,6 +30,8 @@ export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
   let selectedId: number | null = null;
   let hover: Point | null = null;
   let paused = false;
+  /** The latest cleared wave's summary, while it is on screen. */
+  let summary: WaveSummary | null = null;
   let speed: Speed = 1;
   let ended = false;
 
@@ -79,6 +82,7 @@ export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
   return {
     step() {
       const events = run.step();
+      for (const e of events) if (e.type === 'waveCleared') summary = { wave: e.wave, stats: e.stats, shownAt: performance.now() };
       shots.push(events);
       fx.push(events);
       audio.playAll(cuesFor(events));
@@ -93,7 +97,11 @@ export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
         clickButtons(pauseButtons, p);
         return;
       }
-      if (!radial && !towerMenu && run.snapshot().status === 'playing' && clickButtons([waveButton], p)) return;
+      if (!radial && !towerMenu && run.snapshot().canStartWave && clickButtons([waveButton], p)) return;
+      if (summary && overSummary(p)) {
+        summary = null; // click the summary to dismiss it
+        return;
+      }
       if (radial) {
         const option = radialOptionAt(radial, p);
         if (option) {
@@ -196,12 +204,14 @@ export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
       if (towerMenu && menuT) drawTowerMenu(ctx, towerMenu, towerOptions(towerMenu, menuT, run.snapshot().credits), hover);
       if (radial) drawRadial(ctx, radial, run.snapshot().credits, picked, hover);
       drawTopBar(ctx, run, speed);
-      if (run.snapshot().status === 'playing') {
-        const snap = run.snapshot();
-        waveButton.label = snap.wave === 0 ? 'Start wave (Space)' : snap.wave < snap.waveCount ? 'Next wave (Space)' : 'Last wave';
-        waveButton.disabled = snap.wave >= snap.waveCount;
+      const snap = run.snapshot();
+      if (snap.canStartWave) {
+        waveButton.label = snap.wave === 0 ? 'Start wave (Space)' : 'Next wave (Space)';
         drawButtons(ctx, [waveButton], hover);
       }
+      const now = performance.now();
+      if (summary && (snap.status !== 'playing' || summaryExpired(summary, now))) summary = null;
+      if (summary) drawSummary(ctx, summary, now);
       if (paused) {
         drawBackdrop(ctx, true);
         drawTitle(ctx, 'Paused', 240);

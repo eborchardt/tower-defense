@@ -256,6 +256,22 @@ export interface TowerSnapshot {
   sellValue: number;
 }
 
+/** What happened to one wave's enemies, reported when the wave is cleared. */
+export interface WaveStats {
+  /** Enemies the wave spawned. */
+  enemies: number;
+  defeats: number;
+  leaks: number;
+  livesLost: number;
+  /** Damage dealt to this wave's enemies. */
+  damage: number;
+  /** Credits from defeats. */
+  bounty: number;
+  score: number;
+  /** Total credits the wave earned: bounty plus the clear bonus. */
+  credits: number;
+}
+
 export interface Snapshot {
   step: number;
   time: number;
@@ -268,6 +284,8 @@ export interface Snapshot {
   stars: number;
   /** Total waves on this map (for "wave X/N"). */
   waveCount: number;
+  /** True when startWave would be accepted right now. */
+  canStartWave: boolean;
   pads: PadSnapshot[];
   enemies: EnemySnapshot[];
   towers: TowerSnapshot[];
@@ -283,7 +301,7 @@ export type SimEvent =
   | { type: 'leak'; enemyId: number; enemy: EnemyType; livesLost: number; lives: number }
   | { type: 'runLost' }
   | { type: 'runWon'; lives: number; stars: number }
-  | { type: 'waveCleared'; wave: number; credits: number }
+  | { type: 'waveCleared'; wave: number; credits: number; stats: WaveStats }
   /** One hit. An Arc bolt emits one per chained target (`from` = previous link); Mortar one per splashed enemy. */
   | { type: 'shot'; towerId: number; tower: TowerType; enemyId: number; damage: number; from: Point; to: Point }
   | { type: 'blast'; towerId: number; tower: TowerType; x: number; y: number; radius: number }
@@ -363,6 +381,9 @@ export function createRun(map: MapData, seed: number): Run {
   const scheduler = new WaveScheduler();
   /** Enemies of each wave not yet defeated or leaked (pending + on path), keyed by wave. */
   const remaining = new Map<number, number>();
+  /** Running stats per wave, kept until the wave is cleared. */
+  const waveStats = new Map<number, WaveStats>();
+  const statsFor = (wave: number) => waveStats.get(wave)!;
 
   function enemyGone(e: Enemy, events: SimEvent[]) {
     const left = remaining.get(e.wave)! - 1;
@@ -370,7 +391,10 @@ export function createRun(map: MapData, seed: number): Run {
     if (left > 0 || state.status !== 'playing') return;
     remaining.delete(e.wave);
     state.credits += WAVE_CLEAR_BONUS;
-    events.push({ type: 'waveCleared', wave: e.wave, credits: WAVE_CLEAR_BONUS });
+    const stats = statsFor(e.wave);
+    waveStats.delete(e.wave);
+    stats.credits = stats.bounty + WAVE_CLEAR_BONUS;
+    events.push({ type: 'waveCleared', wave: e.wave, credits: WAVE_CLEAR_BONUS, stats });
     if (state.wave === map.waves.length && remaining.size === 0) {
       state.status = 'won';
       state.stars = starsFor(state.lives);
@@ -385,6 +409,14 @@ export function createRun(map: MapData, seed: number): Run {
     status: 'playing' as RunStatus,
     stars: 0,
   };
+
+  /** Why startWave would be rejected right now, or null if it would be accepted. */
+  function startBlocked(): string | null {
+    if (state.status !== 'playing') return 'run-over';
+    if (state.wave >= map.waves.length) return 'no-more-waves';
+    if (scheduler.isSpawning(state.wave)) return 'still-spawning';
+    return null;
+  }
 
   function findTower(id: number): Tower | undefined {
     return towers.find((t) => t.id === id);
@@ -448,6 +480,7 @@ export function createRun(map: MapData, seed: number): Run {
     const armor = stats.armorPiercing ? 0 : ENEMY_STATS[e.type].armor;
     const damage = Math.max(1, stats.damage - armor);
     e.health -= damage;
+    statsFor(e.wave).damage += damage;
     if (stats.slow) {
       e.slowUntil = stepCount + Math.round(stats.slow.seconds * STEP_HZ);
       e.slowFactor = stats.slow.factor;
@@ -458,6 +491,10 @@ export function createRun(map: MapData, seed: number): Run {
       enemies.splice(enemies.indexOf(e), 1);
       state.credits += es.bounty;
       state.score += es.score;
+      const ws = statsFor(e.wave);
+      ws.defeats++;
+      ws.bounty += es.bounty;
+      ws.score += es.score;
       events.push({ type: 'defeat', enemyId: e.id, enemy: e.type, credits: es.bounty, score: es.score, x: target.x, y: target.y });
       enemyGone(e, events);
     }
@@ -468,14 +505,14 @@ export function createRun(map: MapData, seed: number): Run {
     pathLength: path.length,
     pointAt: (progress) => path.pointAt(progress),
     startWave() {
-      if (state.status !== 'playing') return { ok: false, reason: 'run-over' };
-      if (state.wave >= map.waves.length) return { ok: false, reason: 'no-more-waves' };
-      if (scheduler.isSpawning(state.wave)) return { ok: false, reason: 'still-spawning' };
+      const blocked = startBlocked();
+      if (blocked) return { ok: false, reason: blocked };
       // Early call: 1 credit per enemy still on the path (0 on a normal start).
       state.credits += enemies.length;
       const wave = ++state.wave;
       const count = scheduler.schedule(wave, map.waves[wave - 1].groups, stepCount, rng, (e) => ENEMY_STATS[e].groupSize, SWARM_SPACING_STEPS);
       remaining.set(wave, (remaining.get(wave) ?? 0) + count);
+      waveStats.set(wave, { enemies: count, defeats: 0, leaks: 0, livesLost: 0, damage: 0, bounty: 0, score: 0, credits: 0 });
       return { ok: true };
     },
     build(padIndex, type) {
@@ -556,6 +593,9 @@ export function createRun(map: MapData, seed: number): Run {
           enemies.splice(i--, 1);
           const livesLost = Math.min(ENEMY_STATS[e.type].leakCost, state.lives);
           state.lives -= livesLost;
+          const ws = statsFor(e.wave);
+          ws.leaks++;
+          ws.livesLost += livesLost;
           events.push({ type: 'leak', enemyId: e.id, enemy: e.type, livesLost, lives: state.lives });
           if (state.lives <= 0) {
             state.status = 'lost';
@@ -576,6 +616,7 @@ export function createRun(map: MapData, seed: number): Run {
         time: stepCount * STEP_SECONDS,
         ...state,
         waveCount: map.waves.length,
+        canStartWave: startBlocked() === null,
         pads: map.pads.map((p, index) => ({ index, x: p.x, y: p.y, towerId: padTower[index] })),
         towers: towers.map((t) => ({
           id: t.id, type: t.type, padIndex: t.padIndex, x: t.x, y: t.y,

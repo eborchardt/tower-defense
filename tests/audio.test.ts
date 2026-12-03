@@ -16,7 +16,7 @@ describe('sound cues from Simulation events', () => {
     expect(cuesFor(events)).toEqual(['fire:pulse', 'hit', 'defeat', 'leak']);
   });
   it('maps run end and wave clear', () => {
-    expect(cuesFor([{ type: 'waveCleared', wave: 1, credits: 25 }, { type: 'runWon', lives: 20, stars: 3 }])).toEqual(['waveCleared', 'runWon']);
+    expect(cuesFor([{ type: 'waveCleared', wave: 1, credits: 25, stats: { enemies: 1, defeats: 1, leaks: 0, livesLost: 0, damage: 13, bounty: 5, score: 10, credits: 30 } }, { type: 'runWon', lives: 20, stars: 3 }])).toEqual(['waveCleared', 'runWon']);
     expect(cuesFor([{ type: 'runLost' }])).toEqual(['runLost']);
   });
 });
