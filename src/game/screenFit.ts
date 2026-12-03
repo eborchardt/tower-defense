@@ -50,12 +50,37 @@ export function bounds(rects: Rect[], margin = 0): Rect {
   return { x, y, w: r - x, h: b - y };
 }
 
-/** Vertical drag scrolling for a fitted screen: feed it the finger's UI points while held, null when lifted. */
-export class Scroller {
-  scroll = 0;
+/**
+ * The open screen or overlay fitted into the window, with vertical drag scrolling. The scroll resets whenever
+ * the open screen (`key`) changes. Shared by the play scene's overlays and main.ts's screen scenes.
+ */
+export class ScrolledFit {
+  private scroll = 0;
+  private maxScroll = 0;
   private last: number | null = null;
-  drag(p: { y: number } | null, maxScroll: number): void {
-    if (p && this.last !== null) this.scroll = Math.min(Math.max(0, this.scroll - (p.y - this.last)), maxScroll);
-    this.last = p ? p.y : null;
+  private key: unknown = null;
+
+  /** The fit for screen `key` (null when none is open, or it has no spec). */
+  fit(key: unknown, win: Size, spec: ScreenSpec | null): ScreenFit | null {
+    if (key !== this.key) {
+      this.key = key;
+      this.scroll = 0;
+    }
+    const f = key !== null && spec ? fitScreenContent(win, spec, this.scroll) : null;
+    this.maxScroll = f ? f.maxScroll : 0;
+    return f;
   }
+
+  /** Feed the finger's UI points while held, null when lifted; true when this point scrolled the screen. */
+  drag(p: { y: number } | null): boolean {
+    const before = this.scroll;
+    if (p && this.last !== null) this.scroll = Math.min(Math.max(0, this.scroll - (p.y - this.last)), this.maxScroll);
+    this.last = p ? p.y : null;
+    return this.scroll !== before;
+  }
+}
+
+/** Sets the UI transform: UI units (CSS px) onto the canvas, optionally through a screen fit. */
+export function setUiTransform(ctx: CanvasRenderingContext2D, dpr: number, f: { scale: number; x: number; y: number } = { scale: 1, x: 0, y: 0 }): void {
+  ctx.setTransform(dpr * f.scale, 0, 0, dpr * f.scale, dpr * f.x, dpr * f.y);
 }

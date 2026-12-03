@@ -31,10 +31,12 @@ export interface MenuSize {
   menuRadius: number;
   maxRadius: number;
   safeArea: SafeArea;
+  /** Also keep the first and last options apart across the gap where a nearly closed arc meets itself (Mobile view only). */
+  separateArcEnds: boolean;
 }
 
 /** Desktop and tablet sizes. */
-export const DESKTOP_MENU: MenuSize = { optionRadius: OPTION_RADIUS, menuRadius: MENU_RADIUS, maxRadius: MAX_MENU_RADIUS, safeArea: MENU_SAFE_AREA };
+export const DESKTOP_MENU: MenuSize = { optionRadius: OPTION_RADIUS, menuRadius: MENU_RADIUS, maxRadius: MAX_MENU_RADIUS, safeArea: MENU_SAFE_AREA, separateArcEnds: false };
 
 /** Mobile view option radius, in CSS px (so options are 44 CSS px across). */
 export const MOBILE_OPTION_CSS = 22;
@@ -46,7 +48,7 @@ export const MOBILE_OPTION_CSS = 22;
 export function mobileMenuSize(mapScale: number): MenuSize {
   const optionRadius = MOBILE_OPTION_CSS / mapScale;
   const k = optionRadius / OPTION_RADIUS;
-  return { optionRadius, menuRadius: MENU_RADIUS * k, maxRadius: MAX_MENU_RADIUS * k * 2, safeArea: { left: 0, top: 0, right: 1280, bottom: 720 } };
+  return { optionRadius, menuRadius: MENU_RADIUS * k, maxRadius: MAX_MENU_RADIUS * k * 2, safeArea: { left: 0, top: 0, right: 1280, bottom: 720 }, separateArcEnds: true };
 }
 
 const inside = (p: Point, size: MenuSize): boolean => {
@@ -101,9 +103,10 @@ export function layoutMenu(pad: Point, count: number, size: MenuSize = DESKTOP_M
     }
     const step = count > 1 ? (end - start) / (count - 1) : 0;
     const options = Array.from({ length: count }, (_, i) => at(start + i * step, r));
-    // Neighbours along the arc, and the first and last options across the gap where the arc nearly closes.
+    // Neighbours along the arc and, in the Mobile view, the first and last options across the gap where it nearly closes.
     const chord = (a: number) => 2 * r * Math.sin(Math.min(a, Math.PI) / 2);
-    const separated = count < 2 || (chord(step) >= 2 * optionRadius && chord(2 * Math.PI - (end - start)) >= 2 * optionRadius);
+    const endsApart = !size.separateArcEnds || chord(2 * Math.PI - (end - start)) >= 2 * optionRadius;
+    const separated = count < 2 || (chord(step) >= 2 * optionRadius && endsApart);
     best = { optionRadius, options, radius: r, full: false, fits: separated, start, end };
     if (separated) return best;
   }

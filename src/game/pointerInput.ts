@@ -25,6 +25,8 @@ export interface PointerSample {
 export interface PointerInput {
   down(e: PointerSample): void;
   move(e: PointerSample): void;
+  /** A touch move that scrolled the screen: the press becomes a drag (no tap, no Long press) and the scene isn't told. */
+  scrolled(e: PointerSample): void;
   up(e: PointerSample): void;
   cancel(e: PointerSample): void;
   /** The pointer left the canvas at time t. */
@@ -80,6 +82,12 @@ export function createPointerInput(scene: () => Scene): PointerInput {
         clearTimeout(press.timer);
       }
       scene().move?.(e.game, true, e.ui);
+    },
+    scrolled(e) {
+      if (!isTouch(e) || !press || e.id !== press.id) return;
+      lastTouchAt = e.css.t;
+      press.done = true;
+      clearTimeout(press.timer);
     },
     up(e) {
       if (!isTouch(e)) {

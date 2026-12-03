@@ -7,6 +7,7 @@ import type { Rect } from './rect';
 import type { TowerOption } from './menus';
 import { FONT, MUTED, TEXT, WARN } from './textStyle';
 import { placeTooltip, TOOLTIP_WIDTH } from './tooltipPlacement';
+import { BODY_TEXT } from './mobileView';
 
 export interface Tooltip {
   title: string;
@@ -52,6 +53,12 @@ export function drawButtonTooltip(ctx: CanvasRenderingContext2D, b: Rect, title:
 }
 
 const W = TOOLTIP_WIDTH;
+/** Tooltip text size, in the units the tooltip is drawn in. */
+export const TOOLTIP_TEXT = 13;
+/** Mobile view menu tooltips: text drawn this much above body text size, for a little headroom. */
+const MENU_TOOLTIP_HEADROOM = 1.02;
+/** Zoom for menu tooltips on a map drawn at `mapScale` CSS px per map unit: text at body text size or more. */
+export const menuTooltipZoom = (mapScale: number): number => (BODY_TEXT / TOOLTIP_TEXT) * MENU_TOOLTIP_HEADROOM / mapScale;
 const PAD = 12;
 const TITLE_H = 22;
 const DESC_H = 20;
@@ -78,7 +85,7 @@ export interface TooltipPlace { zoom: number; safe: SafeArea }
 
 export function drawTooltip(ctx: CanvasRenderingContext2D, anchor: Point, layout: MenuLayout, tip: Tooltip, place?: TooltipPlace): void {
   ctx.save();
-  ctx.font = `400 13px ${FONT}`;
+  ctx.font = `400 ${TOOLTIP_TEXT}px ${FONT}`;
   const desc = tip.description ? wrap(ctx, tip.description, W - 2 * PAD) : [];
   const valueLines = tip.lines.map((l) => wrap(ctx, l.value, W - 2 * PAD - LABEL_W));
   const rows = valueLines.reduce((n, v) => n + v.length, 0) + (tip.need ? 1 : 0);
@@ -107,7 +114,7 @@ export function drawTooltip(ctx: CanvasRenderingContext2D, anchor: Point, layout
   ctx.fillStyle = TEXT;
   ctx.fillText(tip.title, x + PAD, cy);
   cy += TITLE_H;
-  ctx.font = `400 13px ${FONT}`;
+  ctx.font = `400 ${TOOLTIP_TEXT}px ${FONT}`;
   ctx.fillStyle = MUTED;
   for (const d of desc) {
     ctx.fillText(d, x + PAD, cy);
@@ -123,7 +130,7 @@ export function drawTooltip(ctx: CanvasRenderingContext2D, anchor: Point, layout
     }
   });
   if (tip.need) {
-    ctx.font = `700 13px ${FONT}`;
+    ctx.font = `700 ${TOOLTIP_TEXT}px ${FONT}`;
     ctx.fillStyle = WARN;
     ctx.fillText(`Need ${tip.need} more credits`, x + PAD, cy);
   }

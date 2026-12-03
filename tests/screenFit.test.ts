@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { maps } from '../src/maps';
-import { fitScreenContent, fromFit, type ScreenSpec } from '../src/game/screenFit';
+import { fitScreenContent, fromFit, ScrolledFit, type ScreenSpec } from '../src/game/screenFit';
 import { endScreenSpec, mainMenuSpec, mapSelectSpec, settingsSpec } from '../src/game/screens';
 import { guideLayout, guideSpec } from '../src/game/guide';
 import { pauseMenuSpec } from '../src/game/pauseMenu';
@@ -76,10 +76,45 @@ describe('mobile screens in UI units', () => {
   });
 
   it('the rotate prompt text is >= 14 CSS px on any phone', () => {
-    for (const w of [320, 360, 390, 430]) {
-      const f = rotatePromptFonts(w);
-      expect(f.body).toBeGreaterThanOrEqual(14);
-      expect(f.title).toBeGreaterThan(f.body);
-    }
+    for (const w of [320, 360, 390, 430])
+      for (const dpr of [1, 2, 3]) {
+        const f = rotatePromptFonts(w * dpr, dpr, true);
+        expect(f.body / dpr).toBeGreaterThanOrEqual(14);
+        expect(f.title).toBeGreaterThan(f.body);
+      }
+  });
+
+  it('outside the Mobile view (tablets) the rotate prompt keeps its previous sizes, in canvas px', () => {
+    // Before: title max(16, round(canvas width / 14)), body round(title * 0.55).
+    expect(rotatePromptFonts(1536, 2, false)).toEqual({ title: 110, body: 61 });
+    expect(rotatePromptFonts(200, 1, false)).toEqual({ title: 16, body: 9 });
+  });
+});
+
+describe('drag-scrolling a fitted screen', () => {
+  const tall: ScreenSpec = { content: { x: 0, y: 0, w: 400, h: 2000 }, smallestText: 14, smallestButton: 44 };
+  const win = { width: 800, height: 400 };
+  it('a drag that scrolls is reported, so it neither moves the highlight nor reaches the scene', () => {
+    const s = new ScrolledFit();
+    s.fit('guide', win, tall);
+    expect(s.drag({ y: 300 })).toBe(false); // finger down: nothing scrolled yet
+    expect(s.drag({ y: 200 })).toBe(true);
+    expect(s.fit('guide', win, tall)!.y).toBeLessThan(fitScreenContent(win, tall).y);
+    s.drag(null);
+  });
+  it('a drag on a screen that fits does not scroll, so the pointer moves as usual', () => {
+    const s = new ScrolledFit();
+    s.fit('pause', win, { ...tall, content: { x: 0, y: 0, w: 400, h: 300 } });
+    s.drag({ y: 300 });
+    expect(s.drag({ y: 200 })).toBe(false);
+  });
+  it('the scroll resets when another screen opens', () => {
+    const s = new ScrolledFit();
+    s.fit('guide', win, tall);
+    s.drag({ y: 300 });
+    s.drag({ y: 100 });
+    s.drag(null);
+    expect(s.fit('settings', win, tall)).toEqual(fitScreenContent(win, tall));
+    expect(s.fit(null, win, null)).toBeNull();
   });
 });

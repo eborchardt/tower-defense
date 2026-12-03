@@ -146,5 +146,5 @@ The layout used on small touch screens, where text, buttons and menus keep a fix
 _Avoid_: Phone mode, mobile mode, responsive layout
 
 **Side rail**:
-In the mobile view, the column beside the map that holds the top bar's readouts and buttons, the wave button and the tower panel.
+In the mobile view, the column beside the map that holds the top bar's readouts and buttons, the wave button and the tower panel. Where there is no room beside the map, the same things go in a **taller top bar** above the map instead, which never covers it.
 _Avoid_: Sidebar, side panel, drawer

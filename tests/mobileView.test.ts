@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { viewLayout } from '../src/game/mobileView';
-import { mobileButtonAt } from '../src/game/mobileHud';
+import { fitsText, railButtonAt, READOUT_TEXT, readoutTexts, towerPanelText } from '../src/game/sideRail';
+import type { Snapshot, TowerSnapshot } from '../src/sim';
 import { mobileMenuSize, OPTION_RADIUS } from '../src/game/menuLayout';
 import { menuLabelFonts } from '../src/game/menus';
 
@@ -54,17 +55,17 @@ describe('the side rail and the taller top bar', () => {
     const l = viewLayout({ width: 844, height: 390 }, none, true);
     if (!l.mobile) throw new Error('expected the mobile view');
     const centre = (r: R) => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
-    expect(mobileButtonAt(l.ui, centre(l.ui.buttons.mute), true)).toBe('mute');
-    expect(mobileButtonAt(l.ui, centre(l.ui.buttons.wave), true)).toBe('wave');
-    expect(mobileButtonAt(l.ui, centre(l.ui.buttons.wave), false)).toBeNull();
-    expect(mobileButtonAt(l.ui, centre(l.ui.readouts.lives), true)).toBeNull();
+    expect(railButtonAt(l.ui, centre(l.ui.buttons.mute), true)).toBe('mute');
+    expect(railButtonAt(l.ui, centre(l.ui.buttons.wave), true)).toBe('wave');
+    expect(railButtonAt(l.ui, centre(l.ui.buttons.wave), false)).toBeNull();
+    expect(railButtonAt(l.ui, centre(l.ui.readouts.lives), true)).toBeNull();
   });
 
   for (const [name, win, insets] of phones)
     describe(name, () => {
       const l = viewLayout(win, insets, true);
       if (!l.mobile) throw new Error('expected the mobile view');
-      const css = (r: R): R => ({ x: r.x * l.uiScale, y: r.y * l.uiScale, w: r.w * l.uiScale, h: r.h * l.uiScale });
+      const css = (r: R): R => r; // UI units are CSS px
       const safe: R = { x: insets.left, y: insets.top, w: win.width - insets.left - insets.right, h: win.height - insets.top - insets.bottom };
       const items = [...Object.values(l.ui.buttons), ...Object.values(l.ui.readouts)].map(css);
 
@@ -128,4 +129,37 @@ describe('Mobile view sizes (#35)', () => {
   it('desktop menu labels are unchanged', () => {
     expect(menuLabelFonts(1)).toEqual({ cost: 11, label: 10 });
   });
+});
+
+describe('Side rail and taller Top bar text fits at >= 14 CSS px (#35)', () => {
+  // The longest realistic readouts and tower panel.
+  const snap = { lives: 20, credits: 9999, wave: 20, waveCount: 20, score: 99999, status: 'playing', stars: 0 } as unknown as Snapshot;
+  const tower = { type: 'mortar', tier: 3, specialization: 'barrage', targeting: 'strongest', upgradeCost: null, sellValue: 9999 } as unknown as TowerSnapshot;
+  const upgradable = { ...tower, tier: 2, specialization: undefined, upgradeCost: 999 } as unknown as TowerSnapshot;
+  it('readouts are at least 14 CSS px', () => {
+    expect(READOUT_TEXT).toBeGreaterThanOrEqual(14);
+  });
+  it('a long string does not fit a narrow rect', () => {
+    expect(fitsText('Credits 9999', 15, { x: 0, y: 0, w: 68, h: 20 })).toBe(false);
+  });
+  for (const [name, win, insets] of phones)
+    it(`${name}: every readout and tower panel line fits its rect`, () => {
+      const l = viewLayout(win, insets, true);
+      if (!l.mobile) throw new Error('expected the mobile view');
+      const texts = readoutTexts(snap);
+      for (const id of Object.keys(texts) as Array<keyof typeof texts>)
+        expect(fitsText(texts[id], READOUT_TEXT, l.ui.readouts[id]), `${id}: ${texts[id]}`).toBe(true);
+      for (const t of [tower, upgradable]) {
+        const p = towerPanelText(t, l.ui.place === 'top');
+        expect(l.ui.panel.h, 'panel height').toBeGreaterThanOrEqual(p.height);
+        for (const row of p.rows) {
+          expect(row.font).toBeGreaterThanOrEqual(14);
+          expect(fitsText(row.text, row.font, l.ui.panel, 12), row.text).toBe(true);
+        }
+        const all = p.rows.map((r) => r.text).join(' ');
+        expect(all).toContain('Mortar');
+        expect(all).toContain('T' + t.tier);
+        expect(all).toContain('Strongest');
+      }
+    });
 });

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { maps } from '../src/maps';
 import { viewLayout } from '../src/game/mobileView';
 import { layoutMenu, mobileMenuSize, MENU_RADIUS, MENU_SAFE_AREA, OPTION_RADIUS, optionInsideSafeArea, type MenuLayout } from '../src/game/menuLayout';
+import desktopSnapshot from './fixtures/desktopMenuLayouts.json';
 
 const safe = MENU_SAFE_AREA;
 type P = { x: number; y: number };
@@ -126,4 +127,19 @@ describe('menu layout', () => {
     for (const pad of [{ x: 140, y: 70 }, { x: 640, y: 360 }, { x: 1230, y: 690 }])
       expect(layoutMenu(pad, 5)).toEqual(layoutMenu({ ...pad }, 5));
   });
+});
+
+describe('desktop menu layout is unchanged from before the Mobile view', () => {
+  // Snapshot of origin/main's layoutMenu on every pad of every map, for 1 to 6 options.
+  const before = desktopSnapshot as Record<string, unknown>;
+  for (const map of maps)
+    map.pads.forEach((pad, i) => {
+      it(`${map.name} pad ${i}`, () => {
+        for (let n = 1; n <= 6; n++) {
+          const { optionRadius, ...layout } = layoutMenu(pad, n);
+          expect(optionRadius).toBe(OPTION_RADIUS);
+          expect(layout, `${n} options`).toEqual(before[`${map.name}|${i}|${n}`]);
+        }
+      });
+    });
 });
