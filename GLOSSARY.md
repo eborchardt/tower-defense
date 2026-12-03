@@ -128,3 +128,15 @@ _Avoid_: Radial menu, context menu
 **Tower guide**:
 The in-game reference screen that explains every tower, its tiers and specializations, and the enemy types.
 _Avoid_: Help menu, manual, encyclopedia
+
+**Top bar**:
+The strip across the top of the screen during a run that shows lives, credits, wave, speed and score, and holds the pause, mute and settings buttons.
+_Avoid_: Header, HUD bar, status bar
+
+**Mute**:
+Silencing all game sound at once without changing the saved volume levels.
+_Avoid_: Sound off (as a setting name)
+
+**Long press**:
+Holding a finger on an option for about half a second, which shows its tooltip on a touch screen.
+_Avoid_: Tap and hold, hover (on touch)
