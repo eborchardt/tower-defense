@@ -1,11 +1,34 @@
-import type { Run, SimEvent } from '../sim';
+import type { Run, SimEvent, TowerType } from '../sim';
 
-export const TOWER_COLORS = { pulse: '#a78bfa' } as const;
+export const TOWER_COLORS = {
+  pulse: '#a78bfa', arc: '#fde047', frost: '#67e8f9', mortar: '#fb923c', lance: '#f472b6',
+} as const;
+
+/** Distinct silhouette per tower type, centred on (x, y). */
+export function towerShape(ctx: CanvasRenderingContext2D, type: TowerType, x: number, y: number, r: number): void {
+  ctx.beginPath();
+  switch (type) {
+    case 'arc': // star
+      for (let i = 0; i < 10; i++) {
+        const a = (Math.PI / 5) * i - Math.PI / 2, rr = i % 2 ? r * 0.5 : r;
+        ctx.lineTo(x + rr * Math.cos(a), y + rr * Math.sin(a));
+      }
+      ctx.closePath(); break;
+    case 'frost': // hexagon
+      for (let i = 0; i < 6; i++) ctx.lineTo(x + r * Math.cos((Math.PI / 3) * i), y + r * Math.sin((Math.PI / 3) * i));
+      ctx.closePath(); break;
+    case 'mortar': // squat square
+      ctx.rect(x - r * 0.85, y - r * 0.85, r * 1.7, r * 1.7); break;
+    case 'lance': // tall diamond
+      ctx.moveTo(x, y - r * 1.2); ctx.lineTo(x + r * 0.6, y); ctx.lineTo(x, y + r * 1.2); ctx.lineTo(x - r * 0.6, y); ctx.closePath(); break;
+    default:
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+  }
+}
 
 export function drawTowers(ctx: CanvasRenderingContext2D, run: Run): void {
   for (const t of run.snapshot().towers) {
-    ctx.beginPath();
-    ctx.arc(t.x, t.y, PAD_RADIUS - 6, 0, Math.PI * 2);
+    towerShape(ctx, t.type, t.x, t.y, PAD_RADIUS - 6);
     ctx.fillStyle = TOWER_COLORS[t.type];
     ctx.shadowColor = TOWER_COLORS[t.type];
     ctx.shadowBlur = 12;
@@ -15,26 +38,58 @@ export function drawTowers(ctx: CanvasRenderingContext2D, run: Run): void {
 }
 
 const BEAM_FRAMES = 6;
+const BLAST_FRAMES = 14;
+type Pt = { x: number; y: number };
 
-/** Short-lived beams for recent shots; feed it every step's events. */
+/** Short-lived shot effects (beams, lightning, shell blasts, frost rings); feed it every step's events. */
 export class ShotFx {
-  private beams: Array<{ from: { x: number; y: number }; to: { x: number; y: number }; life: number }> = [];
+  private beams: Array<{ tower: TowerType; from: Pt; to: Pt; life: number; max: number }> = [];
+  private blasts: Array<{ tower: TowerType; x: number; y: number; radius: number; life: number }> = [];
   push(events: SimEvent[]): void {
-    for (const e of events) if (e.type === 'shot') this.beams.push({ from: e.from, to: e.to, life: BEAM_FRAMES });
+    for (const e of events) {
+      // Mortar and Frost hits are shown by their blast, not a beam per enemy.
+      if (e.type === 'shot' && e.tower !== 'mortar' && e.tower !== 'frost') {
+        const max = e.tower === 'lance' ? 12 : BEAM_FRAMES;
+        this.beams.push({ tower: e.tower, from: e.from, to: e.to, life: max, max });
+      }
+      if (e.type === 'blast') this.blasts.push({ tower: e.tower, x: e.x, y: e.y, radius: e.radius, life: BLAST_FRAMES });
+    }
   }
   draw(ctx: CanvasRenderingContext2D): void {
-    ctx.strokeStyle = TOWER_COLORS.pulse;
-    ctx.lineWidth = 3;
     for (const b of this.beams) {
-      ctx.globalAlpha = b.life / BEAM_FRAMES;
+      ctx.globalAlpha = b.life / b.max;
+      ctx.strokeStyle = TOWER_COLORS[b.tower];
+      ctx.lineWidth = b.tower === 'lance' ? 5 : b.tower === 'arc' ? 2 : 3;
       ctx.beginPath();
       ctx.moveTo(b.from.x, b.from.y);
+      if (b.tower === 'arc') {
+        // jagged lightning: zigzag perpendicular to the bolt
+        const n = 5, dx = b.to.x - b.from.x, dy = b.to.y - b.from.y;
+        const len = Math.hypot(dx, dy) || 1, nx = -dy / len, ny = dx / len;
+        for (let i = 1; i < n; i++) {
+          const o = i % 2 ? 6 : -6;
+          ctx.lineTo(b.from.x + (dx * i) / n + nx * o, b.from.y + (dy * i) / n + ny * o);
+        }
+      }
       ctx.lineTo(b.to.x, b.to.y);
       ctx.stroke();
       b.life--;
     }
+    for (const b of this.blasts) {
+      const k = 1 - b.life / BLAST_FRAMES;
+      ctx.globalAlpha = (b.life / BLAST_FRAMES) * 0.6;
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, b.radius * (b.tower === 'frost' ? k : 0.4 + 0.6 * k), 0, Math.PI * 2);
+      if (b.tower === 'frost') {
+        ctx.strokeStyle = TOWER_COLORS.frost; ctx.lineWidth = 3; ctx.stroke();
+      } else {
+        ctx.fillStyle = TOWER_COLORS[b.tower]; ctx.fill();
+      }
+      b.life--;
+    }
     ctx.globalAlpha = 1;
     this.beams = this.beams.filter((b) => b.life > 0);
+    this.blasts = this.blasts.filter((b) => b.life > 0);
   }
 }
 
@@ -86,7 +141,9 @@ export function drawEnemies(ctx: CanvasRenderingContext2D, run: Run): void {
     enemyShape(ctx, e.type, e.x, y, r);
     ctx.fillStyle = ENEMY_COLORS[e.type];
     ctx.fill();
-    if (e.type === 'tank' || e.type === 'boss') {
+    if (e.slowed) {
+      ctx.strokeStyle = TOWER_COLORS.frost; ctx.lineWidth = 2; ctx.stroke();
+    } else if (e.type === 'tank' || e.type === 'boss') {
       ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 2; ctx.stroke();
     }
     // Health indicator

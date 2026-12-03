@@ -57,7 +57,9 @@ export const ENEMY_STATS: Record<EnemyType, EnemyStats> = {
 /** Steps between members of one group spawn (keeps a Swarm visibly clustered, not stacked). */
 export const SWARM_SPACING_STEPS = 4;
 
-export type TowerType = 'pulse';
+export type TowerType = 'pulse' | 'arc' | 'frost' | 'mortar' | 'lance';
+/** Build order; keys 1-5 pick these. */
+export const TOWER_TYPES: readonly TowerType[] = ['pulse', 'arc', 'frost', 'mortar', 'lance'];
 export type TargetingMode = 'first' | 'last' | 'strongest' | 'closest';
 /** Cycle order for T. */
 export const TARGETING_MODES: readonly TargetingMode[] = ['first', 'last', 'strongest', 'closest'];
@@ -71,10 +73,26 @@ export interface TowerStats {
   damage: number;
   /** Shots per second. */
   fireRate: number;
+  /** Arc: a bolt jumps to up to `count` targets, each within `hop` of the last. */
+  chain?: { count: number; hop: number };
+  /** Frost: each pulse hits every enemy in range instead of one target. */
+  area?: boolean;
+  /** Frost: hit enemies move at speed*factor for `seconds`. */
+  slow?: { factor: number; seconds: number };
+  /** Mortar: damage also lands on ground enemies within this radius of the target. */
+  splash?: number;
+  /** Mortar: cannot target or splash Flyers. */
+  groundOnly?: boolean;
+  /** Lance: hits ignore armor. */
+  armorPiercing?: boolean;
 }
 
 export const TOWER_STATS: Record<TowerType, TowerStats> = {
   pulse: { cost: 50, range: 120, damage: 4, fireRate: 2 },
+  arc: { cost: 70, range: 110, damage: 3, fireRate: 1, chain: { count: 3, hop: 80 } },
+  frost: { cost: 60, range: 100, damage: 1, fireRate: 1, area: true, slow: { factor: 0.5, seconds: 1.5 } },
+  mortar: { cost: 80, range: 170, damage: 6, fireRate: 0.5, splash: 50, groundOnly: true },
+  lance: { cost: 100, range: 260, damage: 30, fireRate: 0.4, armorPiercing: true },
 };
 
 /** A run of identical enemies within a wave. */
@@ -123,6 +141,8 @@ export interface EnemySnapshot {
   y: number;
   health: number;
   maxHealth: number;
+  /** Under a Frost slow this step. */
+  slowed: boolean;
 }
 
 export interface TowerSnapshot {
@@ -162,7 +182,9 @@ export type SimEvent =
   | { type: 'runLost' }
   | { type: 'runWon'; lives: number; stars: number }
   | { type: 'waveCleared'; wave: number; credits: number }
+  /** One hit. An Arc bolt emits one per chained target (`from` = previous link); Mortar one per splashed enemy. */
   | { type: 'shot'; towerId: number; tower: TowerType; enemyId: number; damage: number; from: Point; to: Point }
+  | { type: 'blast'; towerId: number; tower: TowerType; x: number; y: number; radius: number }
   | { type: 'defeat'; enemyId: number; enemy: EnemyType; credits: number; score: number; x: number; y: number };
 
 export type CommandResult = { ok: true } | { ok: false; reason: string };
@@ -211,6 +233,9 @@ interface Enemy {
   type: EnemyType;
   progress: number;
   health: number;
+  /** Step index until which the Frost slow applies. */
+  slowUntil: number;
+  slowFactor: number;
 }
 
 interface PendingSpawn {
@@ -285,28 +310,66 @@ export function createRun(map: MapData, seed: number): Run {
     for (const t of towers) {
       if (stepCount < t.readyAt) continue;
       const stats = TOWER_STATS[t.type];
+      const canHit = (c: Located) => c.enemy.health > 0 && !(stats.groundOnly && ENEMY_STATS[c.enemy.type].flying);
       let target: Located | undefined;
+      const inRange: Located[] = [];
       for (const c of grid.query(t.x, t.y, stats.range)) {
-        if (c.enemy.health <= 0) continue;
+        if (!canHit(c)) continue;
+        inRange.push(c);
         if (!target || better(t, c, target)) target = c;
       }
       if (!target) continue;
       t.readyAt = stepCount + Math.round(STEP_HZ / stats.fireRate);
-      const e = target.enemy;
-      const damage = Math.max(1, stats.damage - ENEMY_STATS[e.type].armor);
-      e.health -= damage;
-      events.push({
-        type: 'shot', towerId: t.id, tower: t.type, enemyId: e.id, damage,
-        from: { x: t.x, y: t.y }, to: { x: target.x, y: target.y },
-      });
-      if (e.health <= 0) {
-        const es = ENEMY_STATS[e.type];
-        enemies.splice(enemies.indexOf(e), 1);
-        state.credits += es.bounty;
-        state.score += es.score;
-        events.push({ type: 'defeat', enemyId: e.id, enemy: e.type, credits: es.bounty, score: es.score, x: target.x, y: target.y });
-        enemyGone(e, events);
+      const from = { x: t.x, y: t.y };
+      if (stats.area) {
+        events.push({ type: 'blast', towerId: t.id, tower: t.type, x: t.x, y: t.y, radius: stats.range });
+        for (const c of inRange) hit(t, c, from, events);
+      } else if (stats.chain) {
+        const hitIds = new Set<number>();
+        let link: Located | undefined = target;
+        let prev = from;
+        while (link && hitIds.size < stats.chain.count) {
+          hitIds.add(link.enemy.id);
+          hit(t, link, prev, events);
+          prev = { x: link.x, y: link.y };
+          let next: Located | undefined;
+          let best = Infinity;
+          for (const c of grid.query(link.x, link.y, stats.chain.hop)) {
+            if (hitIds.has(c.enemy.id) || !canHit(c)) continue;
+            const d = Math.hypot(c.x - link.x, c.y - link.y);
+            if (d < best || (d === best && next && c.enemy.id < next.enemy.id)) { best = d; next = c; }
+          }
+          link = next;
+        }
+      } else if (stats.splash) {
+        const at = { x: target.x, y: target.y };
+        events.push({ type: 'blast', towerId: t.id, tower: t.type, x: at.x, y: at.y, radius: stats.splash });
+        for (const c of grid.query(at.x, at.y, stats.splash)) if (canHit(c)) hit(t, c, from, events);
+      } else {
+        hit(t, target, from, events);
       }
+    }
+  }
+
+  function hit(t: Tower, target: Located, from: Point, events: SimEvent[]) {
+    const stats = TOWER_STATS[t.type];
+    const e = target.enemy;
+    if (e.health <= 0) return;
+    const armor = stats.armorPiercing ? 0 : ENEMY_STATS[e.type].armor;
+    const damage = Math.max(1, stats.damage - armor);
+    e.health -= damage;
+    if (stats.slow) {
+      e.slowUntil = stepCount + Math.round(stats.slow.seconds * STEP_HZ);
+      e.slowFactor = stats.slow.factor;
+    }
+    events.push({ type: 'shot', towerId: t.id, tower: t.type, enemyId: e.id, damage, from, to: { x: target.x, y: target.y } });
+    if (e.health <= 0) {
+      const es = ENEMY_STATS[e.type];
+      enemies.splice(enemies.indexOf(e), 1);
+      state.credits += es.bounty;
+      state.score += es.score;
+      events.push({ type: 'defeat', enemyId: e.id, enemy: e.type, credits: es.bounty, score: es.score, x: target.x, y: target.y });
+      enemyGone(e, events);
     }
   }
 
@@ -372,13 +435,13 @@ export function createRun(map: MapData, seed: number): Run {
       if (state.status !== 'playing') return events;
       while (pending.length && pending[0].at <= stepCount) {
         const p = pending.shift()!;
-        const e: Enemy = { id: nextEnemyId++, wave: p.wave, type: p.enemy, progress: 0, health: ENEMY_STATS[p.enemy].health };
+        const e: Enemy = { id: nextEnemyId++, wave: p.wave, type: p.enemy, progress: 0, health: ENEMY_STATS[p.enemy].health, slowUntil: 0, slowFactor: 1 };
         enemies.push(e);
         events.push({ type: 'enemySpawned', enemyId: e.id, enemy: e.type, wave: p.wave });
       }
       for (let i = 0; i < enemies.length; i++) {
         const e = enemies[i];
-        e.progress += ENEMY_STATS[e.type].speed * STEP_SECONDS;
+        e.progress += ENEMY_STATS[e.type].speed * (stepCount < e.slowUntil ? e.slowFactor : 1) * STEP_SECONDS;
         if (e.progress >= path.length) {
           enemies.splice(i--, 1);
           const livesLost = Math.min(ENEMY_STATS[e.type].leakCost, state.lives);
@@ -412,7 +475,7 @@ export function createRun(map: MapData, seed: number): Run {
         enemies: enemies.map((e) => {
           const pt = path.pointAt(e.progress);
           const max = ENEMY_STATS[e.type].health;
-          return { id: e.id, type: e.type, progress: e.progress, x: pt.x, y: pt.y, health: e.health, maxHealth: max };
+          return { id: e.id, type: e.type, progress: e.progress, x: pt.x, y: pt.y, health: e.health, maxHealth: max, slowed: stepCount < e.slowUntil };
         }),
       };
     },

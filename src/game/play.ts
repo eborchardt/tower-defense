@@ -1,8 +1,9 @@
 // The in-run scene: board input, rendering and the pause overlay. Calls onEnd once the run is won or lost.
-import { createRun, nextSpeed } from '../sim';
+import { createRun, nextSpeed, TOWER_TYPES } from '../sim';
 import type { MapData, Run, Speed, TowerType } from '../sim';
 import { drawEnemies, drawMap, drawTopBar, drawTowers, PAD_RADIUS, ShotFx } from './render';
 import { drawRange, drawTowerPanel } from './selection';
+import { drawRadial, radialSlotAt, type RadialMenu } from './radial';
 import type { Scene } from './scenes';
 import { column, clickButtons, drawBackdrop, drawButtons, drawTitle } from './ui';
 
@@ -15,8 +16,9 @@ export interface PlayHandlers {
 export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
   const run = createRun(map, Date.now() >>> 0);
   const shots = new ShotFx();
-  // Tower picked with keys 1-5; clicking an empty pad builds it (Pulse until the radial menu lands).
+  // Tower picked with keys 1-5 (highlighted in the radial menu; pressed while it is open, builds it).
   let picked: TowerType = 'pulse';
+  let radial: RadialMenu | null = null;
   let selectedId: number | null = null;
   let hover: { x: number; y: number } | null = null;
   let paused = false;
@@ -50,25 +52,45 @@ export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
         clickButtons(pauseButtons, p);
         return;
       }
+      if (radial) {
+        const slot = radialSlotAt(radial, p);
+        if (slot) {
+          picked = slot;
+          if (run.build(radial.padIndex, slot).ok) radial = null;
+          return;
+        }
+        radial = null;
+      }
       const pad = padAt(p);
       if (!pad) selectedId = null;
       else if (pad.towerId !== null) selectedId = pad.towerId;
-      else if (run.build(pad.index, picked).ok) selectedId = null;
+      else {
+        selectedId = null;
+        radial = { padIndex: pad.index, x: pad.x, y: pad.y };
+      }
     },
     move: (p) => (hover = p),
-    contextMenu: () => (selectedId = null),
+    contextMenu: () => {
+      if (radial) radial = null;
+      else selectedId = null;
+    },
     key(e) {
       if (e.key === 'p' || e.key === 'P') {
         paused = !paused;
         return;
       }
       if (e.key === 'Escape') {
-        if (selectedId !== null && !paused) selectedId = null;
+        if (radial && !paused) radial = null;
+        else if (selectedId !== null && !paused) selectedId = null;
         else paused = !paused;
         return;
       }
       if (paused) return;
-      if (e.key === '1') picked = 'pulse';
+      const n = Number(e.key);
+      if (Number.isInteger(n) && n >= 1 && n <= TOWER_TYPES.length) {
+        picked = TOWER_TYPES[n - 1];
+        if (radial && run.build(radial.padIndex, picked).ok) radial = null;
+      }
       if (e.key === 'f' || e.key === 'F') speed = nextSpeed(speed);
       if (e.key === 'Tab') {
         e.preventDefault();
@@ -99,6 +121,7 @@ export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
         drawRange(ctx, sel);
         drawTowerPanel(ctx, run, sel);
       }
+      if (radial) drawRadial(ctx, radial, run.snapshot().credits, picked, hover);
       drawTopBar(ctx, run, speed);
       if (paused) {
         drawBackdrop(ctx, true);
