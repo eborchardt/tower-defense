@@ -62,19 +62,19 @@ describe('Defeats', () => {
     expect(events.some((e) => e.type === 'leak')).toBe(false);
     const s = run.snapshot();
     expect(s.enemies).toHaveLength(0);
-    expect(s.credits).toBe(55);
+    expect(s.credits).toBe(80); // 100 - 50 build + 5 bounty + 25 wave-clear bonus
     expect(s.score).toBe(10);
   });
 
   it('score is never spent', () => {
-    const run = createRun({ ...testMap(), pads: [...testMap().pads, { x: 210, y: -40 }] }, 1);
+    const run = createRun({ ...testMap(), pads: [...testMap().pads, { x: 210, y: -40 }], waves: [...testMap().waves, ...testMap().waves] }, 1);
     run.build(0, 'pulse');
     run.startWave();
     runFor(run, 60 * 6);
     expect(run.snapshot().score).toBe(10);
     run.build(2, 'pulse');
     expect(run.snapshot().score).toBe(10);
-    expect(run.snapshot().credits).toBe(5);
+    expect(run.snapshot().credits).toBe(30); // incl. 25 wave-clear bonus
   });
 
   it('targets the First enemy (furthest progress) in range', () => {
