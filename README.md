@@ -124,40 +124,18 @@ If you're unsure about an idea, open it as `needs-triage` and discuss it in the 
 
 The repo is set up for coding agents. [AGENTS.md](AGENTS.md), also loaded as [CLAUDE.md](CLAUDE.md), is read automatically when an agent starts in this folder. It points the agent at the plan, the glossary, the ADRs and [docs/agents/](docs/agents/), which explain how this repo uses GitHub Issues, the triage labels and the domain docs. You don't need to repeat any of that in your prompts.
 
-**Optional skills.** The workflow above matches a set of agent skills for Claude Code from [mattpocock/skills](https://github.com/mattpocock/skills), configured for this repo by `/setup-matt-pocock-skills` (that's what wrote `docs/agents/`). They're installed per user, not committed here. With them installed:
-
-| Skill | What it does here |
-| -- | -- |
-| `/grilling` | Questions you about an idea until it's clear enough to spec |
-| `/to-spec` | Turns the conversation into a spec issue labelled `ready-for-agent` |
-| `/to-tickets` | Splits a spec into ticket sub-issues with blocking links |
-| `/implement-spec` | Builds every ticket with subagents in parallel, merges them into an integration branch, reviews the result and closes the tickets |
-| `/tdd` | Test-first loop, used by implementers |
-| `/matt-code-review` | Reviews a branch against the repo's standards and the spec |
-| `/pr` | Writes a PR description in this repo's format |
-
-You don't need the skills. Without them, give the agent the same steps in your prompt.
-
 **Example prompts.** Point the agent at issues and repo docs instead of pasting details. It can read them with `gh`.
 
 - Fix a bug:
   > Fix #42. Write a failing test through the Simulation API first, then fix it. Open a PR that closes #42.
 - Spec a new feature:
   > I want a sixth tower, a Beacon that boosts the fire rate of nearby towers. Ask me questions until the design is clear, then write a spec issue for it following the format of #1 and label it ready-for-agent.
-
-  With the skills: `/grilling` about the Beacon tower, then `/to-spec`.
 - Break a spec into tickets:
   > Split spec #57 into vertical-slice tickets as sub-issues, with blocking links, like #2–#15 are for #1. Show me the breakdown before creating them.
-
-  With the skills: `/to-tickets #57`.
 - Build a spec:
   > Implement spec #57 and its tickets. Build each ticket test-first on its own branch, merge them into one integration branch, and open a PR to main. Don't merge it.
-
-  With the skills: `/implement-spec #57`.
 - Review:
   > Review the changes on this branch since main against the glossary, the ADRs and issue #57. Report problems; don't fix them yet.
-
-  With the skills: `/matt-code-review since main`.
 
 **Tips for good results**
 
