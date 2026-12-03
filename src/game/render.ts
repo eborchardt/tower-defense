@@ -100,7 +100,7 @@ export function drawEnemies(ctx: CanvasRenderingContext2D, run: Run): void {
 }
 
 /** Glass top bar: lives and wave X/N. */
-export function drawTopBar(ctx: CanvasRenderingContext2D, run: Run): void {
+export function drawTopBar(ctx: CanvasRenderingContext2D, run: Run, speed = 1): void {
   const s = run.snapshot();
   ctx.fillStyle = 'rgba(15, 23, 42, 0.6)';
   ctx.fillRect(0, 0, run.map.width, 40);
@@ -114,6 +114,7 @@ export function drawTopBar(ctx: CanvasRenderingContext2D, run: Run): void {
   ctx.fillText(`Score ${s.score}`, run.map.width - 140, 20);
   ctx.textAlign = 'center';
   ctx.fillText(`Wave ${s.wave}/${s.waveCount}`, run.map.width / 2, 20);
+  ctx.fillText(`${speed}x (F)`, run.map.width / 2 + 140, 20);
   if (s.status === 'lost') {
     ctx.textAlign = 'right';
     ctx.fillText('Run lost', run.map.width - 16, 20);

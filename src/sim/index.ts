@@ -8,6 +8,13 @@ export type { Point };
 
 export const STEP_HZ = 60;
 export const STEP_SECONDS = 1 / STEP_HZ;
+
+/** Fast-forward speeds, in F cycle order. Speed N runs N fixed steps per frame (ADR 0003). */
+export const SPEEDS = [1, 2, 3] as const;
+export type Speed = (typeof SPEEDS)[number];
+export function nextSpeed(speed: Speed): Speed {
+  return SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length];
+}
 export const STARTING_LIVES = 20;
 export const STARTING_CREDITS = 100;
 /** Credits paid when every enemy of a wave has been defeated or has leaked. */

@@ -1,4 +1,4 @@
-import { createRun } from './sim';
+import { createRun, nextSpeed, type Speed } from './sim';
 import { map1 } from './maps';
 import { startLoop } from './game/loop';
 import { drawEnemies, drawMap, drawTopBar, drawTowers, PAD_RADIUS, ShotFx } from './game/render';
@@ -28,6 +28,7 @@ let picked: TowerType = 'pulse';
 let selectedId: number | null = null;
 let hover: { x: number; y: number } | null = null;
 let paused = false;
+let speed: Speed = 1;
 
 function toMap(e: MouseEvent) {
   const rect = canvas.getBoundingClientRect();
@@ -70,6 +71,7 @@ window.addEventListener('keydown', (e) => {
     if (selectedId !== null) selectedId = null;
     else paused = !paused;
   }
+  if (e.key === 'f' || e.key === 'F') speed = nextSpeed(speed);
   if (e.code === 'Space') {
     e.preventDefault();
     run.startWave();
@@ -92,7 +94,7 @@ startLoop({
       drawRange(ctx, sel);
       drawTowerPanel(ctx, run, sel);
     }
-    drawTopBar(ctx, run);
+    drawTopBar(ctx, run, speed);
     if (paused) {
       ctx.fillStyle = '#e2e8f0';
       ctx.font = '600 32px system-ui, sans-serif';
@@ -100,5 +102,5 @@ startLoop({
       ctx.fillText('Paused (Esc)', run.map.width / 2, run.map.height / 2);
     }
   },
-  speed: () => (paused ? 0 : 1),
+  speed: () => (paused ? 0 : speed),
 });
