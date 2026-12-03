@@ -1,6 +1,6 @@
 // The in-run scene: board input, rendering and the pause overlay. Calls onEnd once the run is won or lost.
-import { createRun } from '../sim';
-import type { MapData, Run, TowerType } from '../sim';
+import { createRun, nextSpeed } from '../sim';
+import type { MapData, Run, Speed, TowerType } from '../sim';
 import { drawEnemies, drawMap, drawTopBar, drawTowers, PAD_RADIUS, ShotFx } from './render';
 import { drawRange, drawTowerPanel } from './selection';
 import type { Scene } from './scenes';
@@ -20,6 +20,7 @@ export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
   let selectedId: number | null = null;
   let hover: { x: number; y: number } | null = null;
   let paused = false;
+  let speed: Speed = 1;
   let ended = false;
 
   const pauseButtons = column(
@@ -43,7 +44,7 @@ export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
         h.onEnd(run);
       }
     },
-    speed: () => (paused ? 0 : 1),
+    speed: () => (paused ? 0 : speed),
     click(p) {
       if (paused) {
         clickButtons(pauseButtons, p);
@@ -68,6 +69,7 @@ export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
       }
       if (paused) return;
       if (e.key === '1') picked = 'pulse';
+      if (e.key === 'f' || e.key === 'F') speed = nextSpeed(speed);
       if (e.key === 'Tab') {
         e.preventDefault();
         const towers = run.snapshot().towers;
@@ -97,7 +99,7 @@ export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
         drawRange(ctx, sel);
         drawTowerPanel(ctx, run, sel);
       }
-      drawTopBar(ctx, run);
+      drawTopBar(ctx, run, speed);
       if (paused) {
         drawBackdrop(ctx, true);
         drawTitle(ctx, 'Paused', 240);
