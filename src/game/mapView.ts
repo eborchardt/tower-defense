@@ -2,7 +2,7 @@
 // drawn every frame (direction chevrons, the Spawn and the Exit, pre-wave labels).
 import type { Point, Run } from '../sim';
 import { drawMap } from './render';
-import { normal, pathDirection, placeLabel, placePathEnds, type PathEnd, type PathLike } from './pathEnds';
+import { normal, pathDirection, placeLabel, placePathEnds, type PathEnd, type PathLike, type Rect } from './pathEnds';
 import { placeScenery } from './scenery';
 
 const CHEVRON_SPACING = 48;
@@ -28,6 +28,8 @@ export class MapView {
   private readonly pads: ReadonlyArray<Point>;
   private readonly spawn: PathEnd;
   private readonly exit: PathEnd;
+  /** Label rects by text; placing one scans the whole path, so it is done once per run. */
+  private readonly labelRects = new Map<string, Rect>();
 
   constructor(run: Run) {
     this.path = { length: run.pathLength, pointAt: (d: number) => run.pointAt(d) };
@@ -99,11 +101,15 @@ export class MapView {
     ctx.restore();
   }
 
-  /** A short label beside a path end, inside the play area and clear of every pad. */
+  /** A short label beside a path end, inside the play area and clear of every pad and of the path. */
   private label(ctx: CanvasRenderingContext2D, end: PathEnd, text: string, color: string): void {
     ctx.save();
     ctx.font = LABEL_FONT;
-    const r = placeLabel(end, { w: ctx.measureText(text).width + LABEL_PADDING, h: LABEL_HEIGHT }, this.pads);
+    let r = this.labelRects.get(text);
+    if (!r) {
+      r = placeLabel(end, { w: ctx.measureText(text).width + LABEL_PADDING, h: LABEL_HEIGHT }, this.pads, this.path);
+      this.labelRects.set(text, r);
+    }
     ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
     ctx.strokeStyle = color;
     ctx.lineWidth = 1;

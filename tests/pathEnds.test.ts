@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { maps } from '../src/maps';
 import { createRun } from '../src/sim';
 import { PLAY_AREA } from '../src/game/menuLayout';
-import { placeLabel, placePathEnds } from '../src/game/pathEnds';
+import { LABEL_PATH_CLEARANCE, placeLabel, placePathEnds } from '../src/game/pathEnds';
 import { PAD_RADIUS } from '../src/game/render';
 
 const inside = (p: { x: number; y: number }) =>
@@ -35,7 +35,7 @@ for (const map of maps) {
       // Generous sizes for "Enemies enter here" and "Exit" at 14 px.
       const cases = [[ends.spawn, { w: 160, h: 24 }], [ends.exit, { w: 56, h: 24 }]] as const;
       for (const [end, size] of cases) {
-        const r = placeLabel(end, size, map.pads);
+        const r = placeLabel(end, size, map.pads, path);
         expect(r.x).toBeGreaterThanOrEqual(PLAY_AREA.left);
         expect(r.y).toBeGreaterThanOrEqual(PLAY_AREA.top);
         expect(r.x + r.w).toBeLessThanOrEqual(PLAY_AREA.right);
@@ -44,6 +44,13 @@ for (const map of maps) {
           const dx = Math.max(r.x - pad.x, 0, pad.x - (r.x + r.w));
           const dy = Math.max(r.y - pad.y, 0, pad.y - (r.y + r.h));
           expect(Math.hypot(dx, dy), `pad ${pad.x},${pad.y}`).toBeGreaterThan(PAD_RADIUS);
+        }
+        // Clear of the path, and so of the Spawn's and Exit's frames drawn across it.
+        for (let d = 0; d <= path.length; d += 4) {
+          const q = path.pointAt(d);
+          const dx = Math.max(r.x - q.x, 0, q.x - (r.x + r.w));
+          const dy = Math.max(r.y - q.y, 0, q.y - (r.y + r.h));
+          expect(Math.hypot(dx, dy), `path at ${d}`).toBeGreaterThanOrEqual(LABEL_PATH_CLEARANCE);
         }
       }
     });

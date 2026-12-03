@@ -54,7 +54,7 @@ export function placePathEnds(path: PathLike): { spawn: PathEnd; exit: PathEnd }
 }
 
 /** Distances from the path end to the label centre: across the path, then along it. */
-const ACROSS = [50, 70, 95];
+const ACROSS = [50, 70, 95, 120];
 const ALONG = [0, 40, -40, 80, -80];
 /** Labels keep at least this gap from a pad's edge. */
 const LABEL_PAD_GAP = 4;
@@ -62,6 +62,26 @@ const LABEL_PAD_GAP = 4;
 function rectInsidePlayArea(r: Rect): boolean {
   const a = PLAY_AREA;
   return r.x >= a.left && r.y >= a.top && r.x + r.w <= a.right && r.y + r.h <= a.bottom;
+}
+
+/**
+ * Labels keep at least this far from the path's centre line, which clears the path's glow
+ * and the Spawn's and Exit's frames drawn across it (their posts reach about 33 px out).
+ */
+export const LABEL_PATH_CLEARANCE = 34;
+
+/** Distance from a point to the nearest edge of a rect (0 inside it). */
+function rectDistance(r: Rect, p: Point): number {
+  const dx = Math.max(r.x - p.x, 0, p.x - (r.x + r.w));
+  const dy = Math.max(r.y - p.y, 0, p.y - (r.y + r.h));
+  return Math.hypot(dx, dy);
+}
+
+function rectClearOfPath(r: Rect, path: PathLike): boolean {
+  for (let d = 0; d <= path.length; d += SEARCH_STEP) {
+    if (rectDistance(r, path.pointAt(d)) < LABEL_PATH_CLEARANCE) return false;
+  }
+  return true;
 }
 
 function rectClearOfPads(r: Rect, pads: ReadonlyArray<Point>): boolean {
@@ -76,7 +96,7 @@ function rectClearOfPads(r: Rect, pads: ReadonlyArray<Point>): boolean {
  * Where a pre-wave label of the given size goes beside a path end: the first candidate on either side of the path
  * that is inside the play area and clear of every pad. Falls back to the nearest candidate clamped into the play area.
  */
-export function placeLabel(end: PathEnd, size: { w: number; h: number }, pads: ReadonlyArray<Point>): Rect {
+export function placeLabel(end: PathEnd, size: { w: number; h: number }, pads: ReadonlyArray<Point>, path: PathLike): Rect {
   const n = normal(end.dir);
   const at = (across: number, along: number): Rect => ({
     x: end.point.x + n.x * across + end.dir.x * along - size.w / 2,
@@ -88,7 +108,7 @@ export function placeLabel(end: PathEnd, size: { w: number; h: number }, pads: R
     for (const along of ALONG) {
       for (const side of [1, -1]) {
         const r = at(across * side, along);
-        if (rectInsidePlayArea(r) && rectClearOfPads(r, pads)) return r;
+        if (rectInsidePlayArea(r) && rectClearOfPads(r, pads) && rectClearOfPath(r, path)) return r;
       }
     }
   }
