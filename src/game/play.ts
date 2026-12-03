@@ -13,7 +13,8 @@ import { TOWER_COLORS } from './render';
 import { drawSummary, overSummary, summaryExpired, type WaveSummary } from './summary';
 import { createGuide } from './guide';
 import { buildTooltip, drawButtonTooltip, drawTooltip, towerTooltip } from './tooltip';
-import { topBarButtons, type TopBarButtonId } from './topBar';
+import { TOP_BAR_TEXT, topBarButtons, type TopBarButtonId } from './topBar';
+import { TOUCH_MARGIN } from './touch';
 import { column, clickButtons, drawBackdrop, drawButtons, drawTitle, isKey, SCREEN, type Button } from './ui';
 
 export interface PlayHandlers {
@@ -25,6 +26,10 @@ export interface PlayHandlers {
   onEnd: (run: Run) => void;
   onRetry: () => void;
   onQuit: () => void;
+  /** Touch device: drop key hints from labels. */
+  touch?: boolean;
+  /** Enter fullscreen; given only where the browser allows it (adds a pause menu button). */
+  fullscreen?: () => void;
 }
 
 export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
@@ -41,6 +46,8 @@ export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
     (towerMenu && snap.towers.find((t) => t.id === towerMenu!.towerId)) ?? null;
   let selectedId: number | null = null;
   let hover: Point | null = null;
+  /** True while `hover` is a finger held down, which gets touch reach on menu options. */
+  let hoverTouch = false;
   let paused = false;
   /** The Tower guide overlay; while open the run doesn't step. Closing it leaves `paused` as it was. */
   let guideOpen = false;
@@ -65,15 +72,19 @@ export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
   /** Start the next wave or make an early call (Space or the HUD button). */
   const startWave = () => audio.play(run.startWave().ok ? 'waveStart' : 'error');
   const waveButton: Button = { label: 'Start wave (Space)', x: 16, y: SCREEN.height - 56, w: 230, h: 40, onClick: startWave };
+  const speedRect = TOP_BAR_TEXT.speed;
+  const overSpeed = (p: Point) => p.x >= speedRect.x && p.x <= speedRect.x + speedRect.w && p.y >= speedRect.y && p.y <= speedRect.y + speedRect.h;
+  const fullscreen = h.fullscreen;
   const pauseButtons = column(
     [
       { label: 'Resume', onClick: () => (paused = false) },
       { label: 'Tower guide', onClick: () => (guideOpen = true) },
       { label: 'Settings', onClick: () => (settingsOpen = true) },
+      ...(fullscreen ? [{ label: 'Fullscreen', onClick: fullscreen }] : []),
       { label: 'Retry', onClick: () => h.onRetry() },
       { label: 'Map select', onClick: () => h.onQuit() },
     ],
-    300,
+    fullscreen ? 270 : 300,
   );
 
   const padAt = (p: Point) =>
@@ -121,9 +132,10 @@ export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
       }
     },
     speed: () => (paused || guideOpen || settingsOpen ? 0 : speed),
-    click(p) {
+    click(p, touch) {
+      const margin = touch ? TOUCH_MARGIN : 0;
       if (settingsOpen) {
-        settings.click?.(p);
+        settings.click?.(p, touch);
         return;
       }
       if (guideOpen) {
@@ -140,7 +152,7 @@ export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
         return;
       }
       if (buildMenu) {
-        const option = buildOptionAt(buildOptions(buildMenu), p);
+        const option = buildOptionAt(buildOptions(buildMenu), p, margin);
         if (option) {
           picked = option;
           tryBuild(buildMenu.padIndex, option);
@@ -150,7 +162,7 @@ export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
       }
       if (towerMenu) {
         const t = menuTower(run.snapshot());
-        const option = t && towerOptionAt(towerOptions(towerMenu, t, run.snapshot().credits), p);
+        const option = t && towerOptionAt(towerOptions(towerMenu, t, run.snapshot().credits), p, margin);
         if (option) {
           if (option.enabled) towerAct(towerMenu.towerId, option.action);
           else audio.play('error');
@@ -165,6 +177,11 @@ export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
         barAction[bar.id]();
         return;
       }
+      if (overSpeed(p)) {
+        audio.play('click');
+        speed = nextSpeed(speed);
+        return;
+      }
       const pad = padAt(p);
       if (!pad) selectedId = null;
       else if (pad.towerId !== null) {
@@ -175,10 +192,18 @@ export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
         buildMenu = { padIndex: pad.index, x: pad.x, y: pad.y };
       }
     },
-    move: (p) => {
+    move: (p, touch) => {
       hover = p;
+      hoverTouch = !!touch && !!p;
       guide.move(p);
-      settings.move?.(p);
+      settings.move?.(p, touch);
+    },
+    longPress: (p) => {
+      hover = p;
+      hoverTouch = true;
+    },
+    pause: () => {
+      if (!ended) paused = true;
     },
     contextMenu: () => {
       if (guideOpen || settingsOpen) return;
@@ -265,7 +290,7 @@ export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
         drawRange(ctx, sel);
         drawTowerPanel(ctx, run, sel);
       }
-      drawTopBar(ctx, run, speed);
+      drawTopBar(ctx, run, speed, !h.touch);
       const overBar = !buildMenu && !towerMenu && !paused && !guideOpen && !settingsOpen && hover ? barButtonAt(hover) : undefined;
       for (const b of barButtons) drawIconButton(ctx, b, b.id === 'mute' && h.muted() ? 'muted' : b.id, b === overBar);
       const snap = run.snapshot();
@@ -282,13 +307,13 @@ export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
       if (towerMenu && shownTower) {
         const menu = towerOptions(towerMenu, shownTower, snap.credits);
         drawTowerMenu(ctx, towerMenu, menu, hover);
-        const o = !paused && hover && towerOptionAt(menu, hover);
+        const o = !paused && hover && towerOptionAt(menu, hover, hoverTouch ? TOUCH_MARGIN : 0);
         if (o) drawTooltip(ctx, towerMenu, menu.layout, towerTooltip(o, shownTower, snap.credits));
       }
       if (buildMenu) {
         const menu = buildOptions(buildMenu);
         drawBuildMenu(ctx, buildMenu, menu, snap.credits, picked, hover);
-        const type = !paused && hover && buildOptionAt(menu, hover);
+        const type = !paused && hover && buildOptionAt(menu, hover, hoverTouch ? TOUCH_MARGIN : 0);
         if (type) drawTooltip(ctx, buildMenu, menu.layout, buildTooltip(type, snap.credits));
       }
       if (overBar) drawButtonTooltip(ctx, overBar, barTitle(overBar.id));

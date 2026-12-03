@@ -153,3 +153,22 @@ export function endScreen(run: Run, best: number, nav: { retry: () => void; mapS
     nav.mapSelect,
   );
 }
+
+/** Shown instead of the scene while a touch device is in portrait; the run is paused meanwhile. */
+export function drawRotatePrompt(ctx: CanvasRenderingContext2D): void {
+  const { width, height } = ctx.canvas;
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.fillStyle = '#0f172a';
+  ctx.fillRect(0, 0, width, height);
+  const size = Math.max(16, Math.round(width / 14));
+  ctx.fillStyle = '#e2e8f0';
+  ctx.font = `700 ${size}px Inter, system-ui, sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('Rotate your device', width / 2, height / 2);
+  ctx.font = `400 ${Math.round(size * 0.55)}px Inter, system-ui, sans-serif`;
+  ctx.fillStyle = '#94a3b8';
+  ctx.fillText('The game plays in landscape', width / 2, height / 2 + size * 1.2);
+  ctx.restore();
+}
