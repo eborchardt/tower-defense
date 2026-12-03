@@ -2,12 +2,14 @@
 // Everything outside src/sim talks to the game only through this module.
 import { Path, type Point } from './path';
 import { Rng } from './rng';
+import { SpatialGrid } from './grid';
 
 export type { Point };
 
 export const STEP_HZ = 60;
 export const STEP_SECONDS = 1 / STEP_HZ;
 export const STARTING_LIVES = 20;
+export const STARTING_CREDITS = 100;
 
 export interface PadData {
   x: number;
@@ -22,10 +24,30 @@ export interface EnemyStats {
   health: number;
   /** Lives lost when this enemy leaks. */
   leakCost: number;
+  /** Credits awarded on defeat. */
+  bounty: number;
+  /** Score awarded on defeat (never spent). */
+  score: number;
 }
 
 export const ENEMY_STATS: Record<EnemyType, EnemyStats> = {
-  grunt: { speed: 80, health: 10, leakCost: 1 },
+  grunt: { speed: 80, health: 10, leakCost: 1, bounty: 5, score: 10 },
+};
+
+export type TowerType = 'pulse';
+export type TargetingMode = 'first';
+
+export interface TowerStats {
+  cost: number;
+  /** Map units. */
+  range: number;
+  damage: number;
+  /** Shots per second. */
+  fireRate: number;
+}
+
+export const TOWER_STATS: Record<TowerType, TowerStats> = {
+  pulse: { cost: 50, range: 120, damage: 4, fireRate: 2 },
 };
 
 /** A run of identical enemies within a wave. */
@@ -71,6 +93,17 @@ export interface EnemySnapshot {
   maxHealth: number;
 }
 
+export interface TowerSnapshot {
+  id: number;
+  type: TowerType;
+  padIndex: number;
+  x: number;
+  y: number;
+  tier: number;
+  targeting: TargetingMode;
+  range: number;
+}
+
 export interface Snapshot {
   step: number;
   time: number;
@@ -83,13 +116,16 @@ export interface Snapshot {
   waveCount: number;
   pads: PadSnapshot[];
   enemies: EnemySnapshot[];
+  towers: TowerSnapshot[];
 }
 
 /** Events emitted by a step; discriminated on `type`. */
 export type SimEvent =
   | { type: 'enemySpawned'; enemyId: number; enemy: EnemyType; wave: number }
   | { type: 'leak'; enemyId: number; enemy: EnemyType; livesLost: number; lives: number }
-  | { type: 'runLost' };
+  | { type: 'runLost' }
+  | { type: 'shot'; towerId: number; tower: TowerType; enemyId: number; damage: number; from: Point; to: Point }
+  | { type: 'defeat'; enemyId: number; enemy: EnemyType; credits: number; score: number; x: number; y: number };
 
 export type CommandResult = { ok: true } | { ok: false; reason: string };
 
@@ -102,6 +138,26 @@ export interface Run {
   snapshot(): Snapshot;
   /** Start the next wave (Space). */
   startWave(): CommandResult;
+  /** Build a tower on an empty pad for its cost in credits. */
+  build(padIndex: number, tower: TowerType): CommandResult;
+}
+
+interface Tower {
+  id: number;
+  type: TowerType;
+  padIndex: number;
+  x: number;
+  y: number;
+  tier: number;
+  targeting: TargetingMode;
+  /** Step index at which it may fire next. */
+  readyAt: number;
+}
+
+interface Located {
+  enemy: Enemy;
+  x: number;
+  y: number;
 }
 
 interface Enemy {
@@ -124,14 +180,51 @@ export function createRun(map: MapData, seed: number): Run {
   let stepCount = 0;
   let nextEnemyId = 1;
   const enemies: Enemy[] = [];
+  const towers: Tower[] = [];
+  const padTower: Array<number | null> = map.pads.map(() => null);
+  let nextTowerId = 1;
+  const grid = new SpatialGrid<Located>();
   let pending: PendingSpawn[] = [];
   const state = {
-    credits: 0,
+    credits: STARTING_CREDITS,
     lives: STARTING_LIVES,
     score: 0,
     wave: 0,
     status: 'playing' as RunStatus,
   };
+
+  function fireTowers(events: SimEvent[]) {
+    if (!towers.length || !enemies.length) return;
+    grid.clear();
+    for (const enemy of enemies) {
+      const pt = path.pointAt(enemy.progress);
+      grid.insert({ enemy, x: pt.x, y: pt.y });
+    }
+    for (const t of towers) {
+      if (stepCount < t.readyAt) continue;
+      const stats = TOWER_STATS[t.type];
+      let target: Located | undefined;
+      for (const c of grid.query(t.x, t.y, stats.range)) {
+        if (c.enemy.health <= 0) continue;
+        if (!target || c.enemy.progress > target.enemy.progress) target = c; // First
+      }
+      if (!target) continue;
+      t.readyAt = stepCount + Math.round(STEP_HZ / stats.fireRate);
+      const e = target.enemy;
+      e.health -= stats.damage;
+      events.push({
+        type: 'shot', towerId: t.id, tower: t.type, enemyId: e.id, damage: stats.damage,
+        from: { x: t.x, y: t.y }, to: { x: target.x, y: target.y },
+      });
+      if (e.health <= 0) {
+        const es = ENEMY_STATS[e.type];
+        enemies.splice(enemies.indexOf(e), 1);
+        state.credits += es.bounty;
+        state.score += es.score;
+        events.push({ type: 'defeat', enemyId: e.id, enemy: e.type, credits: es.bounty, score: es.score, x: target.x, y: target.y });
+      }
+    }
+  }
 
   return {
     map,
@@ -148,6 +241,19 @@ export function createRun(map: MapData, seed: number): Run {
         }
       }
       pending.sort((a, b) => a.at - b.at);
+      return { ok: true };
+    },
+    build(padIndex, type) {
+      if (state.status !== 'playing') return { ok: false, reason: 'run-over' };
+      const pad = map.pads[padIndex];
+      if (!pad) return { ok: false, reason: 'no-such-pad' };
+      if (padTower[padIndex] !== null) return { ok: false, reason: 'pad-occupied' };
+      const stats = TOWER_STATS[type];
+      if (state.credits < stats.cost) return { ok: false, reason: 'not-enough-credits' };
+      state.credits -= stats.cost;
+      const t: Tower = { id: nextTowerId++, type, padIndex, x: pad.x, y: pad.y, tier: 1, targeting: 'first', readyAt: stepCount };
+      towers.push(t);
+      padTower[padIndex] = t.id;
       return { ok: true };
     },
     step() {
@@ -175,6 +281,7 @@ export function createRun(map: MapData, seed: number): Run {
           }
         }
       }
+      if (state.status === 'playing') fireTowers(events);
       stepCount++;
       return events;
     },
@@ -184,7 +291,11 @@ export function createRun(map: MapData, seed: number): Run {
         time: stepCount * STEP_SECONDS,
         ...state,
         waveCount: map.waves.length,
-        pads: map.pads.map((p, index) => ({ index, x: p.x, y: p.y, towerId: null })),
+        pads: map.pads.map((p, index) => ({ index, x: p.x, y: p.y, towerId: padTower[index] })),
+        towers: towers.map((t) => ({
+          id: t.id, type: t.type, padIndex: t.padIndex, x: t.x, y: t.y,
+          tier: t.tier, targeting: t.targeting, range: TOWER_STATS[t.type].range,
+        })),
         enemies: enemies.map((e) => {
           const pt = path.pointAt(e.progress);
           const max = ENEMY_STATS[e.type].health;

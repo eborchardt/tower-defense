@@ -1,7 +1,8 @@
 import { createRun } from './sim';
 import { map1 } from './maps';
 import { startLoop } from './game/loop';
-import { drawEnemies, drawMap, drawTopBar } from './game/render';
+import { drawEnemies, drawMap, drawTopBar, drawTowers, PAD_RADIUS, ShotFx } from './game/render';
+import type { TowerType } from './sim';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
 const ctx = canvas.getContext('2d')!;
@@ -19,7 +20,20 @@ function resize() {
 window.addEventListener('resize', resize);
 resize();
 
+const shots = new ShotFx();
+// Tower picked with keys 1-5; clicking an empty pad builds it (Pulse until the radial menu lands).
+let picked: TowerType = 'pulse';
+
+canvas.addEventListener('click', (e) => {
+  const rect = canvas.getBoundingClientRect();
+  const x = ((e.clientX - rect.left) / rect.width) * run.map.width;
+  const y = ((e.clientY - rect.top) / rect.height) * run.map.height;
+  const pad = run.snapshot().pads.find((p) => Math.hypot(p.x - x, p.y - y) <= PAD_RADIUS);
+  if (pad && pad.towerId === null) run.build(pad.index, picked);
+});
+
 window.addEventListener('keydown', (e) => {
+  if (e.key === '1') picked = 'pulse';
   if (e.code === 'Space') {
     e.preventDefault();
     run.startWave();
@@ -27,10 +41,12 @@ window.addEventListener('keydown', (e) => {
 });
 
 startLoop({
-  step: () => run.step(),
+  step: () => shots.push(run.step()),
   render: () => {
     drawMap(ctx, run);
+    drawTowers(ctx, run);
     drawEnemies(ctx, run);
+    shots.draw(ctx);
     drawTopBar(ctx, run);
   },
   speed: () => 1,

@@ -1,4 +1,42 @@
-import type { Run } from '../sim';
+import type { Run, SimEvent } from '../sim';
+
+export const TOWER_COLORS = { pulse: '#a78bfa' } as const;
+
+export function drawTowers(ctx: CanvasRenderingContext2D, run: Run): void {
+  for (const t of run.snapshot().towers) {
+    ctx.beginPath();
+    ctx.arc(t.x, t.y, PAD_RADIUS - 6, 0, Math.PI * 2);
+    ctx.fillStyle = TOWER_COLORS[t.type];
+    ctx.shadowColor = TOWER_COLORS[t.type];
+    ctx.shadowBlur = 12;
+    ctx.fill();
+    ctx.shadowBlur = 0;
+  }
+}
+
+const BEAM_FRAMES = 6;
+
+/** Short-lived beams for recent shots; feed it every step's events. */
+export class ShotFx {
+  private beams: Array<{ from: { x: number; y: number }; to: { x: number; y: number }; life: number }> = [];
+  push(events: SimEvent[]): void {
+    for (const e of events) if (e.type === 'shot') this.beams.push({ from: e.from, to: e.to, life: BEAM_FRAMES });
+  }
+  draw(ctx: CanvasRenderingContext2D): void {
+    ctx.strokeStyle = TOWER_COLORS.pulse;
+    ctx.lineWidth = 3;
+    for (const b of this.beams) {
+      ctx.globalAlpha = b.life / BEAM_FRAMES;
+      ctx.beginPath();
+      ctx.moveTo(b.from.x, b.from.y);
+      ctx.lineTo(b.to.x, b.to.y);
+      ctx.stroke();
+      b.life--;
+    }
+    ctx.globalAlpha = 1;
+    this.beams = this.beams.filter((b) => b.life > 0);
+  }
+}
 
 export const COLORS = {
   background: '#0f172a',
@@ -32,6 +70,9 @@ export function drawTopBar(ctx: CanvasRenderingContext2D, run: Run): void {
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'left';
   ctx.fillText(`Lives ${s.lives}`, 16, 20);
+  ctx.fillText(`Credits ${s.credits}`, 140, 20);
+  ctx.textAlign = 'right';
+  ctx.fillText(`Score ${s.score}`, run.map.width - 140, 20);
   ctx.textAlign = 'center';
   ctx.fillText(`Wave ${s.wave}/${s.waveCount}`, run.map.width / 2, 20);
   if (s.status === 'lost') {
