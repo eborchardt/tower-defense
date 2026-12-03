@@ -50,6 +50,7 @@ const toSettings = () =>
 function play(map: MapData) {
   scenes.go(
     createPlayScene(map, {
+      fx: () => settings,
       onEnd: (run) => {
         const s = run.snapshot();
         if (s.status === 'won') {

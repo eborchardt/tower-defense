@@ -6,9 +6,11 @@ export type BestStars = Record<string, number>;
 export interface Settings {
   sfxVolume: number; // 0..1
   musicVolume: number; // 0..1
+  screenShake: boolean;
+  reducedMotion: boolean; // tones down particles and motion
 }
 
-export const DEFAULT_SETTINGS: Settings = { sfxVolume: 0.8, musicVolume: 0.5 };
+export const DEFAULT_SETTINGS: Settings = { sfxVolume: 0.8, musicVolume: 0.5, screenShake: true, reducedMotion: false };
 
 const STARS_KEY = 'td.bestStars';
 const SETTINGS_KEY = 'td.settings';
@@ -56,6 +58,8 @@ export function loadSettings(): Settings {
   return {
     sfxVolume: clamp01(d.sfxVolume, DEFAULT_SETTINGS.sfxVolume),
     musicVolume: clamp01(d.musicVolume, DEFAULT_SETTINGS.musicVolume),
+    screenShake: typeof d.screenShake === 'boolean' ? d.screenShake : DEFAULT_SETTINGS.screenShake,
+    reducedMotion: typeof d.reducedMotion === 'boolean' ? d.reducedMotion : DEFAULT_SETTINGS.reducedMotion,
   };
 }
 

@@ -7,9 +7,12 @@ import { drawRadial, radialSlotAt, type RadialMenu } from './radial';
 import type { Scene } from './scenes';
 import { audio } from './audio';
 import { cuesFor } from './cues';
+import { drawGlow, FxLayer, type FxOptions } from './fx';
+import { TOWER_COLORS } from './render';
 import { column, clickButtons, drawBackdrop, drawButtons, drawTitle } from './ui';
 
 export interface PlayHandlers {
+  fx: () => FxOptions;
   onEnd: (run: Run) => void;
   onRetry: () => void;
   onQuit: () => void;
@@ -18,6 +21,7 @@ export interface PlayHandlers {
 export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
   const run = createRun(map, Date.now() >>> 0);
   const shots = new ShotFx();
+  const fx = new FxLayer(h.fx);
   // Tower picked with keys 1-5 (highlighted in the radial menu; pressed while it is open, builds it).
   let picked: TowerType = 'pulse';
   let radial: RadialMenu | null = null;
@@ -50,6 +54,7 @@ export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
     step() {
       const events = run.step();
       shots.push(events);
+      fx.push(events);
       audio.playAll(cuesFor(events));
       if (!ended && run.snapshot().status !== 'playing') {
         ended = true;
@@ -121,10 +126,15 @@ export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
       }
     },
     render(ctx) {
+      ctx.save();
+      fx.applyShake(ctx);
       drawMap(ctx, run);
+      for (const t of run.snapshot().towers) drawGlow(ctx, t.x, t.y, 40, TOWER_COLORS[t.type]);
       drawTowers(ctx, run);
       drawEnemies(ctx, run);
       shots.draw(ctx);
+      fx.draw(ctx);
+      ctx.restore();
       const sel = selected();
       if (selectedId !== null && !sel) selectedId = null;
       const hoverPad = hover && padAt(hover);
