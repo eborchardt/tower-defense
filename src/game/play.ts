@@ -4,6 +4,8 @@ import type { MapData, Run, Speed, TowerType } from '../sim';
 import { drawEnemies, drawMap, drawTopBar, drawTowers, PAD_RADIUS, ShotFx } from './render';
 import { drawRange, drawTowerPanel } from './selection';
 import type { Scene } from './scenes';
+import { audio } from './audio';
+import { cuesFor } from './cues';
 import { column, clickButtons, drawBackdrop, drawButtons, drawTitle } from './ui';
 
 export interface PlayHandlers {
@@ -38,7 +40,9 @@ export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
 
   return {
     step() {
-      shots.push(run.step());
+      const events = run.step();
+      shots.push(events);
+      audio.playAll(cuesFor(events));
       if (!ended && run.snapshot().status !== 'playing') {
         ended = true;
         h.onEnd(run);
@@ -53,7 +57,10 @@ export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
       const pad = padAt(p);
       if (!pad) selectedId = null;
       else if (pad.towerId !== null) selectedId = pad.towerId;
-      else if (run.build(pad.index, picked).ok) selectedId = null;
+      else if (run.build(pad.index, picked).ok) {
+        selectedId = null;
+        audio.play('build');
+      } else audio.play('error');
     },
     move: (p) => (hover = p),
     contextMenu: () => (selectedId = null),
@@ -79,10 +86,13 @@ export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
         }
       }
       if (e.key === 't' || e.key === 'T') if (selectedId !== null) run.cycleTargeting(selectedId);
-      if (e.key === 's' || e.key === 'S') if (selectedId !== null && run.sell(selectedId).ok) selectedId = null;
+      if (e.key === 's' || e.key === 'S') if (selectedId !== null && run.sell(selectedId).ok) {
+        selectedId = null;
+        audio.play('sell');
+      }
       if (e.code === 'Space') {
         e.preventDefault();
-        run.startWave();
+        audio.play(run.startWave().ok ? 'waveStart' : 'error');
       }
     },
     render(ctx) {

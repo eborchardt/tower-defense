@@ -1,4 +1,5 @@
 // Canvas-drawn screen widgets: titles and clickable buttons laid out in map coordinates (1280x720).
+import { audio } from './audio';
 
 export const SCREEN = { width: 1280, height: 720 } as const;
 
@@ -22,6 +23,7 @@ export const hit = (b: Button, p: { x: number; y: number }) =>
 
 export function clickButtons(buttons: Button[], p: { x: number; y: number }): boolean {
   const b = buttons.find((b) => hit(b, p));
+  if (b) audio.play('click');
   b?.onClick();
   return !!b;
 }
