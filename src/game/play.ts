@@ -1,6 +1,7 @@
 // The in-run scene: board input, rendering and the pause overlay. Calls onEnd once the run is won or lost.
 import { createRun, MAX_TIER, nextSpeed, SPECIALIZATIONS, TOWER_TYPES } from '../sim';
 import type { MapData, Point, Run, Snapshot, Speed, TowerSnapshot, TowerType } from '../sim';
+import type { Intensity } from './music';
 import { drawEnemies, drawIconButton, drawTopBar, drawTowers, PAD_RADIUS, ShotFx } from './render';
 import { MapView } from './mapView';
 import { drawRange, drawTowerPanel } from './selection';
@@ -62,6 +63,8 @@ export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
   let longPressed = false;
   const showTooltips = () => !pressing || longPressed;
   let paused = false;
+  /** Drums play from a wave's start until it's cleared or the run ends. */
+  let intensity: Intensity = 'calm';
   /** The Tower guide overlay; while open the run doesn't step. Closing it leaves `paused` as it was. */
   let guideOpen = false;
   const guide = createGuide(() => (guideOpen = false));
@@ -81,7 +84,11 @@ export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
   let ended = false;
 
   /** Start the next wave or make an early call (Space or the HUD button). */
-  const startWave = () => audio.play(run.startWave().ok ? 'waveStart' : 'error');
+  const startWave = () => {
+    const ok = run.startWave().ok;
+    if (ok) intensity = 'wave';
+    audio.play(ok ? 'waveStart' : 'error');
+  };
   const waveButton: Button = { label: 'Start wave (Space)', x: 16, y: SCREEN.height - 56, w: 230, h: 40, onClick: startWave };
   const overSpeed = (p: Point) => inRect(TOP_BAR_TEXT.speed, p);
   const fullscreen = h.fullscreen;
@@ -159,19 +166,28 @@ export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
     else towerAct(t.id, { kind: 'upgrade' });
   };
 
+  /** The run doesn't step while paused or with the Tower guide or settings open over it. */
+  const halted = () => paused || guideOpen || settingsOpen;
+
   return {
     step() {
       const events = run.step();
-      for (const e of events) if (e.type === 'waveCleared') summary = { wave: e.wave, stats: e.stats, shownAt: performance.now() };
+      for (const e of events)
+        if (e.type === 'waveCleared') {
+          intensity = 'calm';
+          summary = { wave: e.wave, stats: e.stats, shownAt: performance.now() };
+        }
       shots.push(events);
       fx.push(events);
       audio.playAll(cuesFor(events));
       if (!ended && run.snapshot().status !== 'playing') {
         ended = true;
+        intensity = 'calm';
         h.onEnd(run);
       }
     },
-    speed: () => (paused || guideOpen || settingsOpen ? 0 : speed),
+    music: () => ({ intensity, muffled: halted() }),
+    speed: () => (halted() ? 0 : speed),
     click(p, touch, ui) {
       const margin = touch ? TOUCH_MARGIN : 0;
       const view = mobile();

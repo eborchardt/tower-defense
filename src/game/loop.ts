@@ -10,6 +10,8 @@ export function startLoop(opts: {
   step: () => void;
   render: (alpha: number) => void;
   speed: () => number; // 1, 2 or 3; 0 while paused
+  /** Runs once per frame after the steps, before render. */
+  frame?: () => void;
 }): () => void {
   let pendingSeconds = 0;
   let last = performance.now();
@@ -25,6 +27,7 @@ export function startLoop(opts: {
       steps++;
     }
     if (pendingSeconds >= STEP_SECONDS) pendingSeconds = 0;
+    opts.frame?.();
     opts.render(pendingSeconds / STEP_SECONDS);
     handle = requestAnimationFrame(frame);
   };
