@@ -46,12 +46,12 @@ export interface EnemyStats {
 }
 
 export const ENEMY_STATS: Record<EnemyType, EnemyStats> = {
-  grunt: { speed: 80, health: 10, armor: 0, flying: false, groupSize: 1, leakCost: 1, bounty: 5, score: 10 },
-  runner: { speed: 150, health: 6, armor: 0, flying: false, groupSize: 1, leakCost: 1, bounty: 4, score: 10 },
-  tank: { speed: 45, health: 40, armor: 2, flying: false, groupSize: 1, leakCost: 1, bounty: 12, score: 25 },
+  grunt: { speed: 80, health: 13, armor: 0, flying: false, groupSize: 1, leakCost: 1, bounty: 5, score: 10 },
+  runner: { speed: 150, health: 8, armor: 0, flying: false, groupSize: 1, leakCost: 1, bounty: 4, score: 10 },
+  tank: { speed: 45, health: 55, armor: 2, flying: false, groupSize: 1, leakCost: 1, bounty: 12, score: 25 },
   swarm: { speed: 95, health: 3, armor: 0, flying: false, groupSize: 5, leakCost: 1, bounty: 1, score: 3 },
-  flyer: { speed: 90, health: 8, armor: 0, flying: true, groupSize: 1, leakCost: 1, bounty: 6, score: 12 },
-  boss: { speed: 35, health: 300, armor: 3, flying: false, groupSize: 1, leakCost: 5, bounty: 100, score: 250 },
+  flyer: { speed: 90, health: 11, armor: 0, flying: true, groupSize: 1, leakCost: 1, bounty: 6, score: 12 },
+  boss: { speed: 35, health: 420, armor: 3, flying: false, groupSize: 1, leakCost: 5, bounty: 100, score: 250 },
 };
 
 /** Steps between members of one group spawn (keeps a Swarm visibly clustered, not stacked). */

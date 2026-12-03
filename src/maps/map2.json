@@ -40,6 +40,6 @@
     {"groups":[{"enemy":"grunt","count":25,"interval":0.57},{"enemy":"runner","count":13,"interval":0.6,"delay":2},{"enemy":"swarm","count":5,"interval":2.5,"delay":4},{"enemy":"flyer","count":8,"interval":1.2,"delay":5},{"enemy":"tank","count":5,"interval":2.5,"delay":6}]},
     {"groups":[{"enemy":"grunt","count":27,"interval":0.55}]},
     {"groups":[{"enemy":"grunt","count":28,"interval":0.52},{"enemy":"runner","count":14,"interval":0.6,"delay":2},{"enemy":"swarm","count":6,"interval":2.5,"delay":4},{"enemy":"flyer","count":8,"interval":1.2,"delay":5},{"enemy":"tank","count":6,"interval":2.5,"delay":6}]},
-    {"groups":[{"enemy":"grunt","count":29,"interval":0.5},{"enemy":"runner","count":15,"interval":0.6,"delay":2},{"enemy":"flyer","count":9,"interval":1.2,"delay":5},{"enemy":"boss","count":2,"interval":6,"delay":12}]}
+    {"groups":[{"enemy":"grunt","count":29,"interval":0.5},{"enemy":"runner","count":15,"interval":0.6,"delay":2},{"enemy":"flyer","count":9,"interval":1.2,"delay":5},{"enemy":"boss","count":3,"interval":6,"delay":12}]}
   ]
 }
