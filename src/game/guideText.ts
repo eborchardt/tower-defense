@@ -1,7 +1,7 @@
 // Display text for the Tower guide and the menu tooltips, generated from the sim's data tables.
 // Pure (no canvas), so it is tested against the real stats of every tower, tier and specialization.
 import {
-  ENEMY_DESCRIPTIONS, ENEMY_STATS, MAX_TIER, SPECIALIZATIONS, TARGETING_MODES, TOWER_DESCRIPTIONS, towerStats, upgradeCost,
+  ARMOR_WAVES, ENEMY_DESCRIPTIONS, ENEMY_STATS, MAX_TIER, SPECIALIZATIONS, TARGETING_MODES, TOWER_DESCRIPTIONS, towerStats, upgradeCost,
   type EnemyType, type Specialization, type TargetingMode, type TowerStats, type TowerType,
 } from '../sim';
 
@@ -147,4 +147,9 @@ export function targetingText(mode: TargetingMode): { current: TextLine; next: T
     current: { label: `Now: ${TARGETING_INFO[mode].name}`, value: TARGETING_INFO[mode].effect },
     next: { label: `Next: ${TARGETING_INFO[next].name}`, value: TARGETING_INFO[next].effect },
   };
+}
+
+/** The Enemies tab note on Wave scaling (the table shows base stats). */
+export function waveScalingText(): string {
+  return `Enemies get tougher every wave. Tanks and Bosses gain armor at waves ${ARMOR_WAVES.join(' and ')}.`;
 }

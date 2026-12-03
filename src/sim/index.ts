@@ -66,6 +66,24 @@ export const ENEMY_DESCRIPTIONS: Record<EnemyType, string> = {
   boss: 'Huge health and armor; costs extra lives if it leaks.',
 };
 
+/** Base health growth per wave, compounding; a map's waveScaling multiplies it. */
+export const WAVE_HEALTH_GROWTH = 0.09;
+/** Waves at which Tanks and Bosses gain 1 armor each. */
+export const ARMOR_WAVES: readonly number[] = [8, 15];
+const ARMORED: readonly EnemyType[] = ['tank', 'boss'];
+
+/**
+ * Wave scaling: an enemy's health and armor in a given wave of a map. Pure (no randomness),
+ * so seeded runs stay reproducible. Bounty, score, speed and leak cost never scale.
+ */
+export function scaledEnemy(map: Pick<MapData, 'waveScaling'>, wave: number, type: EnemyType): { health: number; armor: number } {
+  const base = ENEMY_STATS[type];
+  const growth = 1 + WAVE_HEALTH_GROWTH * (map.waveScaling ?? 1);
+  const health = Math.round(base.health * growth ** (wave - 1));
+  const armor = base.armor + (ARMORED.includes(type) ? ARMOR_WAVES.filter((w) => wave >= w).length : 0);
+  return { health, armor };
+}
+
 /** Steps between members of one group spawn (keeps a Swarm visibly clustered, not stacked). */
 export const SWARM_SPACING_STEPS = 4;
 
@@ -189,7 +207,7 @@ export const SPECIALIZATIONS: Record<TowerType, [SpecializationData, Specializat
   ],
   lance: [
     { id: 'rail', name: 'Rail', description: 'Extreme range and damage', stats: { damage: 120, range: 380, fireRate: 0.35 } },
-    { id: 'sunder', name: 'Sunder', description: 'Fast armor-piercing bolts', stats: { damage: 40, fireRate: 1.2 } },
+    { id: 'sunder', name: 'Sunder', description: 'Fast armor-piercing bolts', stats: { damage: 28, fireRate: 1.2 } },
   ],
 };
 
@@ -229,6 +247,8 @@ export interface MapData {
   path: Array<[number, number]>;
   pads: PadData[];
   waves: WaveData[];
+  /** Wave scaling strength: multiplies WAVE_HEALTH_GROWTH (default 1). */
+  waveScaling?: number;
   /** Overrides STARTING_CREDITS (tests, custom maps). */
   startingCredits?: number;
 }
@@ -381,6 +401,9 @@ interface Enemy {
   type: EnemyType;
   progress: number;
   health: number;
+  /** Scaled for the enemy's wave. */
+  maxHealth: number;
+  armor: number;
   /** Step index until which the Frost slow applies. */
   slowUntil: number;
   slowFactor: number;
@@ -496,7 +519,7 @@ export function createRun(map: MapData, seed: number): Run {
     const stats = t.stats;
     const e = target.enemy;
     if (e.health <= 0) return;
-    const armor = stats.armorPiercing ? 0 : ENEMY_STATS[e.type].armor;
+    const armor = stats.armorPiercing ? 0 : e.armor;
     const damage = Math.max(1, stats.damage - armor);
     e.health -= damage;
     statsFor(e.wave).damage += damage;
@@ -600,7 +623,8 @@ export function createRun(map: MapData, seed: number): Run {
       const due = scheduler.take(stepCount);
       for (const wave of due.started) events.push({ type: 'waveStarted', wave });
       for (const p of due.spawns) {
-        const e: Enemy = { id: nextEnemyId++, wave: p.wave, type: p.enemy, progress: 0, health: ENEMY_STATS[p.enemy].health, slowUntil: 0, slowFactor: 1 };
+        const scaled = scaledEnemy(map, p.wave, p.enemy);
+        const e: Enemy = { id: nextEnemyId++, wave: p.wave, type: p.enemy, progress: 0, health: scaled.health, maxHealth: scaled.health, armor: scaled.armor, slowUntil: 0, slowFactor: 1 };
         enemies.push(e);
         events.push({ type: 'enemySpawned', enemyId: e.id, enemy: e.type, wave: p.wave });
       }
@@ -645,8 +669,7 @@ export function createRun(map: MapData, seed: number): Run {
         })),
         enemies: enemies.map((e) => {
           const pt = path.pointAt(e.progress);
-          const max = ENEMY_STATS[e.type].health;
-          return { id: e.id, type: e.type, progress: e.progress, x: pt.x, y: pt.y, health: e.health, maxHealth: max, slowed: stepCount < e.slowUntil };
+          return { id: e.id, type: e.type, progress: e.progress, x: pt.x, y: pt.y, health: e.health, maxHealth: e.maxHealth, slowed: stepCount < e.slowUntil };
         }),
       };
     },

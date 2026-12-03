@@ -1,7 +1,7 @@
 // The Tower guide: a reference screen with a tab per tower type plus Enemies, built from guideText.
 // Used as its own scene from the main menu and as an overlay in the play scene (which pauses the run).
 import { ENEMY_STATS, MAX_TIER, SPECIALIZATIONS, TOWER_TYPES, type EnemyType, type TowerType } from '../sim';
-import { enemySummary, specializationSummary, TOWER_NAMES, towerSummary, type TextLine } from './guideText';
+import { enemySummary, waveScalingText, specializationSummary, TOWER_NAMES, towerSummary, type TextLine } from './guideText';
 import { TOWER_COLORS, towerShape } from './render';
 import type { Point, Scene } from './scenes';
 import { FONT, MUTED, TEXT, WARN } from './textStyle';
@@ -221,9 +221,10 @@ function drawEnemies(ctx: CanvasRenderingContext2D, g: GuideLayout): void {
   ctx.textBaseline = 'alphabetic';
   text(ctx, 'Enemies', CONTENT_X, 142, 30, TEXT, 700);
   text(ctx, 'Armor is taken off every hit (a hit always deals at least 1). Mortar cannot hit Flyers.', CONTENT_X, 180, 16, MUTED);
+  text(ctx, `${waveScalingText()} Stats below are for wave 1.`, CONTENT_X, 202, 16, MUTED);
   const cols = ['Health', 'Speed', 'Armor', 'Flies'];
   const colX = (i: number) => (g.stacked && i === cols.length ? CONTENT_X + 140 : CONTENT_X + 140 + i * 100);
-  let y = 222;
+  let y = 238;
   text(ctx, 'Enemy', CONTENT_X, y, 15, MUTED, 600);
   cols.forEach((c, i) => text(ctx, c, colX(i), y, 15, MUTED, 600));
   for (const type of Object.keys(ENEMY_STATS) as EnemyType[]) {

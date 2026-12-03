@@ -4,7 +4,7 @@ import {
   type EnemyType, type TowerStats,
 } from '../src/sim';
 import {
-  enemySummary, specializationSummary, targetingText, tierChange, towerSummary, type TextLine,
+  enemySummary, specializationSummary, targetingText, tierChange, towerSummary, waveScalingText, type TextLine,
 } from '../src/game/guideText';
 
 const value = (lines: TextLine[], label: string) => lines.find((l) => l.label === label)?.value;
@@ -82,6 +82,13 @@ describe('specializationSummary', () => {
         expect(sum.changes.length).toBeGreaterThan(0);
         expect(sum.lines.some((l) => l.warning)).toBe(!!TOWER_STATS[type].groundOnly);
       });
+});
+
+describe('waveScalingText', () => {
+  it('says enemies get tougher every wave and when Tanks and Bosses gain armor', () => {
+    expect(waveScalingText()).toContain('Enemies get tougher every wave.');
+    expect(waveScalingText()).toContain('Tanks and Bosses gain armor at waves 8 and 15');
+  });
 });
 
 describe('enemySummary', () => {
