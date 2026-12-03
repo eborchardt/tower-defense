@@ -1,7 +1,7 @@
 import { createRun } from './sim';
 import { map1 } from './maps';
 import { startLoop } from './game/loop';
-import { drawMap } from './game/render';
+import { drawEnemies, drawMap, drawTopBar } from './game/render';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
 const ctx = canvas.getContext('2d')!;
@@ -19,8 +19,19 @@ function resize() {
 window.addEventListener('resize', resize);
 resize();
 
+window.addEventListener('keydown', (e) => {
+  if (e.code === 'Space') {
+    e.preventDefault();
+    run.startWave();
+  }
+});
+
 startLoop({
   step: () => run.step(),
-  render: () => drawMap(ctx, run),
+  render: () => {
+    drawMap(ctx, run);
+    drawEnemies(ctx, run);
+    drawTopBar(ctx, run);
+  },
   speed: () => 1,
 });

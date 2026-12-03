@@ -10,6 +10,35 @@ export const COLORS = {
 };
 
 export const PAD_RADIUS = 22;
+export const ENEMY_COLORS = { grunt: '#f97316' } as const;
+export const ENEMY_RADIUS = 10;
+
+export function drawEnemies(ctx: CanvasRenderingContext2D, run: Run): void {
+  for (const e of run.snapshot().enemies) {
+    ctx.beginPath();
+    ctx.arc(e.x, e.y, ENEMY_RADIUS, 0, Math.PI * 2);
+    ctx.fillStyle = ENEMY_COLORS[e.type];
+    ctx.fill();
+  }
+}
+
+/** Glass top bar: lives and wave X/N. */
+export function drawTopBar(ctx: CanvasRenderingContext2D, run: Run): void {
+  const s = run.snapshot();
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.6)';
+  ctx.fillRect(0, 0, run.map.width, 40);
+  ctx.fillStyle = '#e2e8f0';
+  ctx.font = '600 18px system-ui, sans-serif';
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'left';
+  ctx.fillText(`Lives ${s.lives}`, 16, 20);
+  ctx.textAlign = 'center';
+  ctx.fillText(`Wave ${s.wave}/${s.waveCount}`, run.map.width / 2, 20);
+  if (s.status === 'lost') {
+    ctx.textAlign = 'right';
+    ctx.fillText('Run lost', run.map.width - 16, 20);
+  }
+}
 
 export function drawMap(ctx: CanvasRenderingContext2D, run: Run): void {
   const { width, height } = run.map;

@@ -14,5 +14,26 @@
     { "x": 790, "y": 360 }, { "x": 980, "y": 420 }, { "x": 950, "y": 250 },
     { "x": 1050, "y": 70 }, { "x": 1150, "y": 260 }
   ],
-  "waves": []
+  "waves": [
+    { "groups": [{ "enemy": "grunt", "count": 5, "interval": 1.0 }] },
+    { "groups": [{ "enemy": "grunt", "count": 7, "interval": 0.95 }] },
+    { "groups": [{ "enemy": "grunt", "count": 9, "interval": 0.9 }] },
+    { "groups": [{ "enemy": "grunt", "count": 11, "interval": 0.9 }] },
+    { "groups": [{ "enemy": "grunt", "count": 13, "interval": 0.85 }] },
+    { "groups": [{ "enemy": "grunt", "count": 15, "interval": 0.8 }] },
+    { "groups": [{ "enemy": "grunt", "count": 17, "interval": 0.8 }] },
+    { "groups": [{ "enemy": "grunt", "count": 19, "interval": 0.75 }] },
+    { "groups": [{ "enemy": "grunt", "count": 21, "interval": 0.7 }] },
+    { "groups": [{ "enemy": "grunt", "count": 23, "interval": 0.7 }] },
+    { "groups": [{ "enemy": "grunt", "count": 25, "interval": 0.65 }] },
+    { "groups": [{ "enemy": "grunt", "count": 27, "interval": 0.6 }] },
+    { "groups": [{ "enemy": "grunt", "count": 29, "interval": 0.6 }] },
+    { "groups": [{ "enemy": "grunt", "count": 31, "interval": 0.55 }] },
+    { "groups": [{ "enemy": "grunt", "count": 33, "interval": 0.5 }] },
+    { "groups": [{ "enemy": "grunt", "count": 35, "interval": 0.5 }] },
+    { "groups": [{ "enemy": "grunt", "count": 37, "interval": 0.45 }] },
+    { "groups": [{ "enemy": "grunt", "count": 39, "interval": 0.45 }] },
+    { "groups": [{ "enemy": "grunt", "count": 41, "interval": 0.4 }] },
+    { "groups": [{ "enemy": "grunt", "count": 43, "interval": 0.4 }] }
+  ]
 }
