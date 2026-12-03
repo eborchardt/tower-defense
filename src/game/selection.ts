@@ -2,7 +2,10 @@
 import { SPECIALIZATIONS, type Run, type TowerSnapshot } from '../sim';
 import { TOWER_COLORS } from './render';
 
-const TARGETING_LABEL = { first: 'First', last: 'Last', strongest: 'Strongest', closest: 'Closest' } as const;
+export const TARGETING_LABEL = { first: 'First', last: 'Last', strongest: 'Strongest', closest: 'Closest' } as const;
+
+/** The tower panel's title: its type and tier, e.g. "Mortar  T3". */
+export const towerTitle = (t: TowerSnapshot): string => `${t.type[0].toUpperCase()}${t.type.slice(1)}  T${t.tier}`;
 
 export function drawRange(ctx: CanvasRenderingContext2D, t: TowerSnapshot): void {
   ctx.beginPath();
@@ -26,7 +29,7 @@ export function drawTowerPanel(ctx: CanvasRenderingContext2D, run: Run, t: Tower
   ctx.textAlign = 'left';
   ctx.textBaseline = 'top';
   ctx.font = '600 18px system-ui, sans-serif';
-  ctx.fillText(`${t.type[0].toUpperCase()}${t.type.slice(1)}  T${t.tier}`, x + 12, y + 10);
+  ctx.fillText(towerTitle(t), x + 12, y + 10);
   ctx.font = '14px system-ui, sans-serif';
   const spec = SPECIALIZATIONS[t.type].find((s) => s.id === t.specialization);
   ctx.font = '14px system-ui, sans-serif';

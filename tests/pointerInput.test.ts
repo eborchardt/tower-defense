@@ -28,6 +28,26 @@ describe('the tap and synthetic click rule', () => {
 });
 
 describe('pointer input', () => {
+  it('a tap reaches the scene in both map units and UI units', () => {
+    const click = vi.fn();
+    const input = createPointerInput(() => ({ render: () => {}, click }));
+    input.down(at('touch', 0, { ui: { x: 30, y: 40 } }));
+    input.up(at('touch', 80, { ui: { x: 30, y: 40 } }));
+    expect(click).toHaveBeenCalledWith({ x: 200, y: 200 }, true, { x: 30, y: 40 });
+  });
+
+  it('a drag that scrolls a screen never reaches the scene: no move, no tap, no Long press', () => {
+    vi.useFakeTimers();
+    const { calls, input } = recorder();
+    input.down(at('touch', 0));
+    input.scrolled(at('touch', 20, { css: { x: 100, y: 104, t: 20 } }));
+    input.scrolled(at('touch', 40, { css: { x: 100, y: 100, t: 40 } }));
+    vi.advanceTimersByTime(LONG_PRESS_MS + 10);
+    input.up(at('touch', 700));
+    vi.useRealTimers();
+    expect(calls).toEqual(['press', 'release']);
+  });
+
   it("one tap produces exactly one action, even with the browser's synthesized mouse events after it", () => {
     const { calls, input } = recorder();
     input.down(at('touch', 0));

@@ -2,11 +2,12 @@
 // its options where there is room), kept inside the menu safe area, and drawn above everything else.
 import { MAX_TIER, type Point, type TowerSnapshot, type TowerType } from '../sim';
 import { specializationSummary, targetingText, tierChange, towerSummary, type TextLine } from './guideText';
-import type { MenuLayout } from './menuLayout';
+import { OPTION_RADIUS, type MenuLayout, type SafeArea } from './menuLayout';
 import type { Rect } from './rect';
 import type { TowerOption } from './menus';
 import { FONT, MUTED, TEXT, WARN } from './textStyle';
 import { placeTooltip, TOOLTIP_WIDTH } from './tooltipPlacement';
+import { BODY_TEXT } from './mobileView';
 
 export interface Tooltip {
   title: string;
@@ -46,12 +47,18 @@ export function towerTooltip(option: TowerOption, tower: TowerSnapshot, credits:
 }
 
 /** A title-only tooltip for a top-bar or menu-corner button, placed beside it like a one-option menu. */
-export function drawButtonTooltip(ctx: CanvasRenderingContext2D, b: Rect, title: string): void {
+export function drawButtonTooltip(ctx: CanvasRenderingContext2D, b: Rect, title: string, place?: TooltipPlace): void {
   const c = { x: b.x + b.w / 2, y: b.y + b.h / 2 };
-  drawTooltip(ctx, c, { options: [c], radius: 0, full: true, fits: true, start: 0, end: 0 }, { title, lines: [] });
+  drawTooltip(ctx, c, { optionRadius: OPTION_RADIUS, options: [c], radius: 0, full: true, fits: true, start: 0, end: 0 }, { title, lines: [] }, place);
 }
 
 const W = TOOLTIP_WIDTH;
+/** Tooltip text size, in the units the tooltip is drawn in. */
+export const TOOLTIP_TEXT = 13;
+/** Mobile view menu tooltips: text drawn this much above body text size, for a little headroom. */
+const MENU_TOOLTIP_HEADROOM = 1.02;
+/** Zoom for menu tooltips on a map drawn at `mapScale` CSS px per map unit: text at body text size or more. */
+export const menuTooltipZoom = (mapScale: number): number => (BODY_TEXT / TOOLTIP_TEXT) * MENU_TOOLTIP_HEADROOM / mapScale;
 const PAD = 12;
 const TITLE_H = 22;
 const DESC_H = 20;
@@ -73,15 +80,24 @@ function wrap(ctx: CanvasRenderingContext2D, s: string, width: number): string[]
   return out;
 }
 
-export function drawTooltip(ctx: CanvasRenderingContext2D, anchor: Point, layout: MenuLayout, tip: Tooltip): void {
+/** Mobile view: draw the tooltip `zoom` times bigger, kept inside `safe`. */
+export interface TooltipPlace { zoom: number; safe: SafeArea }
+
+export function drawTooltip(ctx: CanvasRenderingContext2D, anchor: Point, layout: MenuLayout, tip: Tooltip, place?: TooltipPlace): void {
   ctx.save();
-  ctx.font = `400 13px ${FONT}`;
+  ctx.font = `400 ${TOOLTIP_TEXT}px ${FONT}`;
   const desc = tip.description ? wrap(ctx, tip.description, W - 2 * PAD) : [];
   const valueLines = tip.lines.map((l) => wrap(ctx, l.value, W - 2 * PAD - LABEL_W));
   const rows = valueLines.reduce((n, v) => n + v.length, 0) + (tip.need ? 1 : 0);
   const h = PAD * 2 + TITLE_H + desc.length * DESC_H + rows * LINE_H;
 
-  const { x, y } = placeTooltip(anchor, layout, h);
+  const z = place?.zoom ?? 1;
+  const at = placeTooltip(anchor, layout, h * z, W * z, place?.safe);
+  if (z !== 1) {
+    ctx.translate(at.x, at.y);
+    ctx.scale(z, z);
+  }
+  const { x, y } = z === 1 ? at : { x: 0, y: 0 };
 
   ctx.fillStyle = 'rgba(15, 23, 42, 0.95)';
   ctx.strokeStyle = 'rgba(148, 163, 184, 0.7)';
@@ -98,7 +114,7 @@ export function drawTooltip(ctx: CanvasRenderingContext2D, anchor: Point, layout
   ctx.fillStyle = TEXT;
   ctx.fillText(tip.title, x + PAD, cy);
   cy += TITLE_H;
-  ctx.font = `400 13px ${FONT}`;
+  ctx.font = `400 ${TOOLTIP_TEXT}px ${FONT}`;
   ctx.fillStyle = MUTED;
   for (const d of desc) {
     ctx.fillText(d, x + PAD, cy);
@@ -114,7 +130,7 @@ export function drawTooltip(ctx: CanvasRenderingContext2D, anchor: Point, layout
     }
   });
   if (tip.need) {
-    ctx.font = `700 13px ${FONT}`;
+    ctx.font = `700 ${TOOLTIP_TEXT}px ${FONT}`;
     ctx.fillStyle = WARN;
     ctx.fillText(`Need ${tip.need} more credits`, x + PAD, cy);
   }

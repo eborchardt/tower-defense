@@ -9,11 +9,35 @@ import { topBarButtonLook, topBarButtons } from './topBar';
 import { inRect } from './rect';
 import type { MuteControl } from './volume';
 import type { Button } from './ui';
+import { bounds, type ScreenSpec } from './screenFit';
+import type { Rect } from './rect';
+
+const cx = SCREEN.width / 2;
+const mainButtons = <T extends Omit<Button, 'x' | 'y' | 'w' | 'h'>>(items: T[]) => column(items, 330);
+const mapButtons = <T extends Omit<Button, 'x' | 'y' | 'w' | 'h'>>(items: T[]) => column(items, 220, 420);
+const endButtons = <T extends Omit<Button, 'x' | 'y' | 'w' | 'h'>>(items: T[]) => column(items, 420);
+const SETTINGS_TOP = 220;
+const stub = (n: number) => Array.from({ length: n }, () => ({ label: '', onClick: () => {} }));
+
+/** Mobile view fit of the main menu: its title and buttons (the mute button goes in the window corner). */
+export const mainMenuSpec = (): ScreenSpec => ({
+  content: bounds([...mainButtons(stub(3)), { x: cx - 230, y: 160, w: 460, h: 70 }], 10), smallestText: 20, smallestButton: 52,
+});
+export const mapSelectSpec = (maps: number): ScreenSpec => ({
+  content: bounds([...mapButtons(stub(maps + 1)), { x: cx - 160, y: 105, w: 320, h: 55 }], 10), smallestText: 20, smallestButton: 52,
+});
+export const settingsSpec = (saved: boolean): ScreenSpec => ({
+  content: { x: saved ? cx - 190 : cx - 270, y: 95, w: saved ? 470 : 550, h: (saved ? 622 : 672) - 95 }, smallestText: saved ? 20 : 16, smallestButton: 52,
+});
+export const endScreenSpec = (): ScreenSpec => ({
+  content: bounds([...endButtons(stub(2)), { x: cx - 230, y: 100, w: 460, h: 270 }], 10), smallestText: 20, smallestButton: 52,
+});
 
 /** A static screen: a backdrop, some text, and buttons; Esc triggers onBack if given. */
-function menuScene(draw: (ctx: CanvasRenderingContext2D) => void, buttons: () => Button[], onBack?: () => void): Scene {
+function menuScene(draw: (ctx: CanvasRenderingContext2D) => void, buttons: () => Button[], onBack?: () => void, screen?: () => ScreenSpec): Scene {
   let hover: Point | null = null;
   return {
+    screen,
     render(ctx) {
       drawBackdrop(ctx);
       draw(ctx);
@@ -28,21 +52,28 @@ function menuScene(draw: (ctx: CanvasRenderingContext2D) => void, buttons: () =>
 }
 
 export function mainMenu(nav: { play: () => void; guide: () => void; settings: () => void; mute: MuteControl }): Scene {
-  const buttons = column(
-    [
-      { label: 'Play', onClick: nav.play },
-      { label: 'Tower guide', onClick: nav.guide },
-      { label: 'Settings', onClick: nav.settings },
-    ],
-    330,
-  );
+  const buttons = mainButtons([
+    { label: 'Play', onClick: nav.play },
+    { label: 'Tower guide', onClick: nav.guide },
+    { label: 'Settings', onClick: nav.settings },
+  ]);
   // Mute in the top-right corner, where the top bar's mute button sits in a run.
   const mute = topBarButtons().find((b) => b.id === 'mute')!;
-  const corner = { ...mute, x: SCREEN.width - 8 - mute.w, y: 8 };
+  const desktopCorner: Rect = { ...mute, x: SCREEN.width - 8 - mute.w, y: 8 };
+  let corner = desktopCorner;
   const inner = menuScene((ctx) => drawTitle(ctx, 'Tower Defense', 220, 64, '#a78bfa'), () => buttons);
   let hover: Point | null = null;
   const over = () => !!hover && inRect(corner, hover);
   return {
+    screen: mainMenuSpec,
+    setView(visible, scale) {
+      // Mobile view: a 44 CSS px mute button 8 CSS px in from the window's top-right corner.
+      if (!visible) corner = desktopCorner;
+      else {
+        const size = 44 / scale, m = 8 / scale;
+        corner = { x: visible.x + visible.w - m - size, y: visible.y + m, w: size, h: size };
+      }
+    },
     render(ctx) {
       inner.render(ctx);
       const look = topBarButtonLook('mute', nav.mute.muted());
@@ -64,15 +95,11 @@ export function mainMenu(nav: { play: () => void; guide: () => void; settings: (
 
 export function mapSelect(maps: MapData[], best: () => BestStars, nav: { start: (m: MapData) => void; back: () => void }): Scene {
   const buttons = () =>
-    column(
-      [
-        ...maps.map((m) => ({ label: `${m.name}   ${starText(best()[m.id] ?? 0)}`, onClick: () => nav.start(m) })),
-        { label: 'Back', onClick: nav.back },
-      ],
-      220,
-      420,
-    );
-  return menuScene((ctx) => drawTitle(ctx, 'Select a map', 150), buttons, nav.back);
+    mapButtons([
+      ...maps.map((m) => ({ label: `${m.name}   ${starText(best()[m.id] ?? 0)}`, onClick: () => nav.start(m) })),
+      { label: 'Back', onClick: nav.back },
+    ]);
+  return menuScene((ctx) => drawTitle(ctx, 'Select a map', 150), buttons, nav.back, () => mapSelectSpec(maps.length));
 }
 
 /** The settings screen; reads the live settings each frame so every place that changes them agrees. */
@@ -92,8 +119,7 @@ export function settingsScreen(get: () => Settings, change: (s: Settings) => voi
     ['Screen shake', 'screenShake'],
     ['Reduced motion', 'reducedMotion'],
   ];
-  const cx = SCREEN.width / 2;
-  const TOP = 220;
+  const TOP = SETTINGS_TOP;
   const buttons = () => [
     ...toggles.map(([, k], i) => ({
       label: get()[k] ? 'On' : 'Off',
@@ -132,19 +158,17 @@ export function settingsScreen(get: () => Settings, change: (s: Settings) => voi
     },
     buttons,
     back,
+    () => settingsSpec(saved()),
   );
 }
 
 export function endScreen(run: Run, best: number, nav: { retry: () => void; mapSelect: () => void }): Scene {
   const s = run.snapshot();
   const won = s.status === 'won';
-  const buttons = column(
-    [
-      { label: 'Retry', onClick: nav.retry },
-      { label: 'Map select', onClick: nav.mapSelect },
-    ],
-    420,
-  );
+  const buttons = endButtons([
+    { label: 'Retry', onClick: nav.retry },
+    { label: 'Map select', onClick: nav.mapSelect },
+  ]);
   return menuScene(
     (ctx) => {
       drawTitle(ctx, won ? 'Victory' : 'Defeat', 170, 64, won ? '#4ade80' : '#f87171');
@@ -154,5 +178,6 @@ export function endScreen(run: Run, best: number, nav: { retry: () => void; mapS
     },
     () => buttons,
     nav.mapSelect,
+    endScreenSpec,
   );
 }

@@ -18,11 +18,15 @@ export interface PointerSample {
   button: number;
   css: PressPoint;
   game: Point;
+  /** Mobile view only: the same point in UI units. */
+  ui?: Point;
 }
 
 export interface PointerInput {
   down(e: PointerSample): void;
   move(e: PointerSample): void;
+  /** A touch move that scrolled the screen: the press becomes a drag (no tap, no Long press) and the scene isn't told. */
+  scrolled(e: PointerSample): void;
   up(e: PointerSample): void;
   cancel(e: PointerSample): void;
   /** The pointer left the canvas at time t. */
@@ -45,7 +49,7 @@ export function createPointerInput(scene: () => Scene): PointerInput {
     const kind = press.done || cancelled ? 'none' : pressEnd(press.down, e.css);
     press = null;
     scene().move?.(null, true);
-    if (kind === 'tap') scene().click?.(e.game, true);
+    if (kind === 'tap') scene().click?.(e.game, true, e.ui);
   };
 
   return {
@@ -64,7 +68,7 @@ export function createPointerInput(scene: () => Scene): PointerInput {
         }
       }, LONG_PRESS_MS);
       press = { id: e.id, down: e.css, timer, done: false };
-      scene().move?.(p, true); // the press highlight shows at once; tooltips wait for the Long press
+      scene().move?.(p, true, e.ui); // the press highlight shows at once; tooltips wait for the Long press
     },
     move(e) {
       if (!isTouch(e)) {
@@ -77,13 +81,19 @@ export function createPointerInput(scene: () => Scene): PointerInput {
         press.done = true;
         clearTimeout(press.timer);
       }
-      scene().move?.(e.game, true);
+      scene().move?.(e.game, true, e.ui);
+    },
+    scrolled(e) {
+      if (!isTouch(e) || !press || e.id !== press.id) return;
+      lastTouchAt = e.css.t;
+      press.done = true;
+      clearTimeout(press.timer);
     },
     up(e) {
       if (!isTouch(e)) {
         const wasDown = mouseDown;
         mouseDown = false;
-        if (e.button === 0 && wasDown && mouseOk(e.css.t)) scene().click?.(e.game);
+        if (e.button === 0 && wasDown && mouseOk(e.css.t)) scene().click?.(e.game, false, e.ui);
         return;
       }
       endPress(e, false);

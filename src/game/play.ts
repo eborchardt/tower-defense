@@ -10,15 +10,20 @@ import { audio } from './audio';
 import { cuesFor } from './cues';
 import { drawGlow, FxLayer, type FxOptions } from './fx';
 import { TOWER_COLORS } from './render';
-import { drawSummary, overSummary, summaryExpired, type WaveSummary } from './summary';
+import { drawSummary, drawSummaryAt, intoSummary, overSummary, summaryExpired, summaryFit, type WaveSummary } from './summary';
+import { pauseButtons as makePauseButtons, pauseMenuSpec, PAUSE_TITLE_Y } from './pauseMenu';
+import { fromFit, ScrolledFit, setUiTransform, visibleRect, type ScreenFit } from './screenFit';
 import { createGuide } from './guide';
-import { buildTooltip, drawButtonTooltip, drawTooltip, towerTooltip } from './tooltip';
+import { buildTooltip, drawButtonTooltip, drawTooltip, menuTooltipZoom, towerTooltip } from './tooltip';
 import { TOP_BAR_TEXT, topBarButtonLook, topBarButtons, type TopBarButtonId } from './topBar';
 import { inRect } from './rect';
 import { routeClick } from './clickRoute';
 import type { MuteControl } from './volume';
-import { TOUCH_MARGIN } from './touch';
-import { column, clickButtons, drawBackdrop, drawButtons, drawTitle, isKey, SCREEN, type Button } from './ui';
+import { padAtTap, TOUCH_MARGIN } from './touch';
+import { DESKTOP_MENU, mobileMenuSize } from './menuLayout';
+import { drawSideRail, railButtonAt, type MobileState, type RailButton } from './sideRail';
+import type { RailButtonId } from './mobileView';
+import { clickButtons, drawBackdrop, drawButtons, drawTitle, isKey, SCREEN, type Button } from './ui';
 
 export interface PlayHandlers {
   fx: () => FxOptions;
@@ -32,6 +37,8 @@ export interface PlayHandlers {
   touch?: boolean;
   /** Enter fullscreen; given only where the browser allows it (adds a pause menu button). */
   fullscreen?: () => void;
+  /** The Mobile view, while it applies (null or absent otherwise). */
+  view?: () => MobileState | null;
 }
 
 export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
@@ -78,20 +85,50 @@ export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
   const waveButton: Button = { label: 'Start wave (Space)', x: 16, y: SCREEN.height - 56, w: 230, h: 40, onClick: startWave };
   const overSpeed = (p: Point) => inRect(TOP_BAR_TEXT.speed, p);
   const fullscreen = h.fullscreen;
-  const pauseButtons = column(
-    [
-      { label: 'Resume', onClick: () => (paused = false) },
-      { label: 'Tower guide', onClick: () => (guideOpen = true) },
-      { label: 'Settings', onClick: () => (settingsOpen = true) },
-      ...(fullscreen ? [{ label: 'Fullscreen', onClick: fullscreen }] : []),
-      { label: 'Retry', onClick: () => h.onRetry() },
-      { label: 'Map select', onClick: () => h.onQuit() },
-    ],
-    fullscreen ? 270 : 300,
-  );
+  const pauseButtons = makePauseButtons({
+    resume: () => (paused = false),
+    guide: () => (guideOpen = true),
+    settings: () => (settingsOpen = true),
+    fullscreen,
+    retry: () => h.onRetry(),
+    quit: () => h.onQuit(),
+  });
 
-  const padAt = (p: Point) =>
-    run.snapshot().pads.find((pad) => Math.hypot(pad.x - p.x, pad.y - p.y) <= PAD_RADIUS);
+  const mobile = () => h.view?.() ?? null;
+  /** Menu sizes: finger-sized in the Mobile view, the desktop ones otherwise. */
+  const menuSize = () => {
+    const view = mobile();
+    return view ? mobileMenuSize(view.map.scale) : DESKTOP_MENU;
+  };
+  const padAt = (p: Point) => {
+    const view = mobile();
+    if (view) return padAtTap(run.snapshot().pads, p, view.map.scale) ?? undefined;
+    return run.snapshot().pads.find((pad) => Math.hypot(pad.x - p.x, pad.y - p.y) <= PAD_RADIUS);
+  };
+  /** Mobile view: the UI point a finger is held at, for the rail button highlight. */
+  let uiPointer: Point | null = null;
+  /** Mobile view: the open overlay (settings, guide or pause menu) is fitted in UI units and drag-scrolled. */
+  const overlay = () => (settingsOpen ? 'settings' : guideOpen ? 'guide' : paused ? 'pause' : null);
+  const overlayScroll = new ScrolledFit();
+  const overlayFit = (view: MobileState): ScreenFit | null => {
+    const open = overlay();
+    const spec = open === 'settings' ? settings.screen!(view.win) : open === 'guide' ? guide.screen(view.win) : open === 'pause' ? pauseMenuSpec(!!fullscreen) : null;
+    return overlayScroll.fit(open, view.win, spec);
+  };
+  /** Mobile view: each rail or bar button's tooltip title, look and action. */
+  const railButtons = (): Record<RailButtonId, RailButton> => {
+    const muteLook = topBarButtonLook('mute', h.mute.muted());
+    const noKeyHint = (title: string) => title.replace(/ \(.\)$/, ''); // a touch screen has no keys
+    return {
+      pause: { title: noKeyHint(topBarButtonLook('pause', false).title), icon: 'pause', action: barAction.pause },
+      mute: { title: noKeyHint(muteLook.title), icon: muteLook.icon, action: barAction.mute },
+      settings: { title: 'Settings', icon: 'settings', action: barAction.settings },
+      speed: { title: 'Game speed: tap to change', label: `${speed}x`, action: () => (speed = nextSpeed(speed)) },
+      wave: { title: 'Start the next wave', label: run.snapshot().wave === 0 ? 'Start wave' : 'Next wave', action: startWave },
+    };
+  };
+  /** The pointer in the open overlay's design units (the map point outside the Mobile view). */
+  let overlayPointer: Point | null = null;
   const tryBuild = (padIndex: number, type: TowerType) => {
     if (run.build(padIndex, type).ok) {
       buildMenu = null;
@@ -135,8 +172,11 @@ export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
       }
     },
     speed: () => (paused || guideOpen || settingsOpen ? 0 : speed),
-    click(p, touch) {
+    click(p, touch, ui) {
       const margin = touch ? TOUCH_MARGIN : 0;
+      const view = mobile();
+      const overlayFitted = view && ui ? overlayFit(view) : null;
+      if (overlayFitted && ui) p = fromFit(overlayFitted, ui);
       if (settingsOpen) {
         settings.click?.(p, touch);
         return;
@@ -149,14 +189,24 @@ export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
         clickButtons(pauseButtons, p);
         return;
       }
-      if (!buildMenu && !towerMenu && run.snapshot().canStartWave && clickButtons([waveButton], p)) return;
-      if (summary && overSummary(p)) {
+      if (view) {
+        // Mobile view: the rail or bar comes first, then the map.
+        const id = ui && railButtonAt(view.ui, ui, run.snapshot().canStartWave);
+        if (id) {
+          buildMenu = null;
+          towerMenu = null;
+          audio.play('click');
+          railButtons()[id].action();
+          return;
+        }
+      } else if (!buildMenu && !towerMenu && run.snapshot().canStartWave && clickButtons([waveButton], p)) return;
+      if (summary && overSummary(view && ui ? intoSummary(summaryFit(view.map), ui) : p)) {
         summary = null; // click the summary to dismiss it
         return;
       }
       let menuClosed = false;
       if (buildMenu) {
-        const option = buildOptionAt(buildOptions(buildMenu), p, margin);
+        const option = buildOptionAt(buildOptions(buildMenu, menuSize()), p, margin);
         if (option) {
           picked = option;
           tryBuild(buildMenu.padIndex, option);
@@ -167,7 +217,7 @@ export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
       }
       if (towerMenu) {
         const t = menuTower(run.snapshot());
-        const option = t && towerOptionAt(towerOptions(towerMenu, t, run.snapshot().credits), p, margin);
+        const option = t && towerOptionAt(towerOptions(towerMenu, t, run.snapshot().credits, menuSize()), p, margin);
         if (option) {
           if (option.enabled) towerAct(towerMenu.towerId, option.action);
           else audio.play('error');
@@ -177,9 +227,9 @@ export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
         menuClosed = true;
       }
       // Top-bar buttons come after the open menus, and a click that closed a menu never reaches them.
-      const bar = barButtonAt(p);
+      const bar = view ? undefined : barButtonAt(p);
       const pad = padAt(p);
-      const target = routeClick({ menuClosed, bar: !!bar, speed: overSpeed(p), pad: !!pad });
+      const target = routeClick({ menuClosed, bar: !!bar, speed: !view && overSpeed(p), pad: !!pad });
       if (target === 'bar' && bar) {
         audio.play('click');
         barAction[bar.id]();
@@ -199,12 +249,18 @@ export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
         buildMenu = { padIndex: pad.index, x: pad.x, y: pad.y };
       }
     },
-    move: (p, touch) => {
+    move: (p, touch, ui) => {
+      const view = mobile();
+      const overlayFitted = view ? overlayFit(view) : null;
+      // A drag that scrolls the overlay leaves the pointer, and so its button highlight, where it was.
+      if (view && overlayFitted && overlayScroll.drag(touch && ui ? ui : null)) return;
       pointer = p;
+      uiPointer = ui ?? null;
       pressing = !!touch && !!p;
       if (!pressing) longPressed = false;
-      guide.move(p);
-      settings.move?.(p, touch);
+      overlayPointer = overlayFitted && ui ? fromFit(overlayFitted, ui) : overlayFitted ? null : p;
+      guide.move(overlayPointer);
+      settings.move?.(overlayPointer, touch);
     },
     longPress: (p) => {
       pointer = p;
@@ -295,44 +351,74 @@ export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
       const hoverPad = pointer && padAt(pointer);
       const hovered = hoverPad && run.snapshot().towers.find((t) => t.id === hoverPad.towerId);
       if (hovered && hovered.id !== sel?.id) drawRange(ctx, hovered);
+      const view = mobile();
       if (sel) {
         drawRange(ctx, sel);
-        drawTowerPanel(ctx, run, sel);
+        if (!view) drawTowerPanel(ctx, run, sel);
       }
-      drawTopBar(ctx, run, speed, !h.touch);
-      const overBar = !buildMenu && !towerMenu && !paused && !guideOpen && !settingsOpen && pointer ? barButtonAt(pointer) : undefined;
-      for (const b of barButtons) drawIconButton(ctx, b, topBarButtonLook(b.id, h.mute.muted()).icon, b === overBar);
+      if (!view) drawTopBar(ctx, run, speed, !h.touch);
+      const overBar = !view && !buildMenu && !towerMenu && !paused && !guideOpen && !settingsOpen && pointer ? barButtonAt(pointer) : undefined;
+      if (!view) for (const b of barButtons) drawIconButton(ctx, b, topBarButtonLook(b.id, h.mute.muted()).icon, b === overBar);
       const snap = run.snapshot();
-      if (snap.canStartWave) {
+      if (!view && snap.canStartWave) {
         waveButton.label = snap.wave === 0 ? 'Start wave (Space)' : 'Next wave (Space)';
         drawButtons(ctx, [waveButton], pointer);
       }
       const now = performance.now();
       if (summary && (snap.status !== 'playing' || summaryExpired(summary, now))) summary = null;
-      if (summary) drawSummary(ctx, summary, now);
+      if (summary && !view) drawSummary(ctx, summary, now);
       // Menus go above the top bar, wave button, tower panel and wave summary.
+      // Mobile view tooltips: body text at 14 CSS px or more, kept inside the map.
+      const tipPlace = view ? { zoom: menuTooltipZoom(view.map.scale), safe: menuSize().safeArea } : undefined;
       const shownTower = menuTower(snap);
       if (!shownTower) towerMenu = null;
       if (towerMenu && shownTower) {
-        const menu = towerOptions(towerMenu, shownTower, snap.credits);
+        const menu = towerOptions(towerMenu, shownTower, snap.credits, menuSize());
         drawTowerMenu(ctx, towerMenu, menu, pointer);
         const o = !paused && showTooltips() && pointer && towerOptionAt(menu, pointer, pressing ? TOUCH_MARGIN : 0);
-        if (o) drawTooltip(ctx, towerMenu, menu.layout, towerTooltip(o, shownTower, snap.credits));
+        if (o) drawTooltip(ctx, towerMenu, menu.layout, towerTooltip(o, shownTower, snap.credits), tipPlace);
       }
       if (buildMenu) {
-        const menu = buildOptions(buildMenu);
+        const menu = buildOptions(buildMenu, menuSize());
         drawBuildMenu(ctx, buildMenu, menu, snap.credits, picked, pointer);
         const type = !paused && showTooltips() && pointer && buildOptionAt(menu, pointer, pressing ? TOUCH_MARGIN : 0);
-        if (type) drawTooltip(ctx, buildMenu, menu.layout, buildTooltip(type, snap.credits));
+        if (type) drawTooltip(ctx, buildMenu, menu.layout, buildTooltip(type, snap.credits), tipPlace);
       }
       if (overBar && showTooltips()) drawButtonTooltip(ctx, overBar, topBarButtonLook(overBar.id, h.mute.muted()).title);
+      if (view) {
+        const hot = pressing && uiPointer ? railButtonAt(view.ui, uiPointer, snap.canStartWave) : null;
+        const tip = longPressed && !buildMenu && !towerMenu && !overlay();
+        drawSideRail(ctx, view, { run, buttons: railButtons(), hot, selected: sel, tip });
+        if (summary) {
+          ctx.save();
+          setUiTransform(ctx, view.dpr);
+          drawSummaryAt(ctx, summary, now, summaryFit(view.map));
+          ctx.restore();
+        }
+      }
+      const overlayFitted = view ? overlayFit(view) : null;
+      if (!overlayFitted) {
+        guide.setView(null, 1);
+        settings.setView?.(null, 1);
+      }
+      ctx.save();
+      if (view && overlayFitted) {
+        // Mobile view: the overlay in UI units at its fitted scale, over the whole window.
+        setUiTransform(ctx, view.dpr, overlayFitted);
+        const visible = visibleRect(overlayFitted, view.win);
+        guide.setView(visible, overlayFitted.scale);
+        settings.setView?.(visible, overlayFitted.scale);
+        ctx.fillStyle = paused && !settingsOpen && !guideOpen ? 'rgba(15, 23, 42, 0.78)' : '#0f172a';
+        ctx.fillRect(visible.x, visible.y, visible.w, visible.h);
+      }
       if (settingsOpen) settings.render(ctx);
       else if (guideOpen) guide.render(ctx);
       else if (paused) {
-        drawBackdrop(ctx, true);
-        drawTitle(ctx, 'Paused', 240);
-        drawButtons(ctx, pauseButtons, pointer);
+        if (!overlayFitted) drawBackdrop(ctx, true);
+        drawTitle(ctx, 'Paused', PAUSE_TITLE_Y);
+        drawButtons(ctx, pauseButtons, view ? overlayPointer : pointer);
       }
+      ctx.restore();
     },
   };
 }

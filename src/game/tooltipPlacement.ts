@@ -1,7 +1,7 @@
 // Where a menu tooltip goes: beside the menu's outer extent, never over its options where there is room.
 // Pure (no canvas), so it is tested on every pad of every map.
 import type { Point } from '../sim';
-import { MENU_SAFE_AREA, OPTION_RADIUS, type MenuLayout } from './menuLayout';
+import { MENU_SAFE_AREA, type MenuLayout, type SafeArea } from './menuLayout';
 import { SCREEN } from './ui';
 
 export const TOOLTIP_WIDTH = 300;
@@ -22,9 +22,10 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), h
  * (the side facing the screen centre first), then below or above. If no side has room, the clamped
  * candidate overlapping the options least.
  */
-export function placeTooltip(anchor: Point, layout: MenuLayout, h: number): Rect {
-  const w = TOOLTIP_WIDTH;
-  const s = MENU_SAFE_AREA;
+export function placeTooltip(
+  anchor: Point, layout: MenuLayout, h: number, w: number = TOOLTIP_WIDTH, s: SafeArea = MENU_SAFE_AREA,
+): Rect {
+  const OPTION_RADIUS = layout.optionRadius;
   const xs = layout.options.map((o) => o.x);
   const ys = layout.options.map((o) => o.y);
   const ext = {
