@@ -48,11 +48,10 @@ src/
 │   ├── waves.ts      # wave scheduler and early calls
 │   ├── targeting.ts  # First / Last / Strongest / Closest
 │   ├── path.ts       # Catmull-Rom path, measured by progress
-│   ├── grid.ts       # spatial grid for range checks
-│   └── bot.ts        # auto-play bot for the balance check
+│   └── grid.ts       # spatial grid for range checks
 ├── game/    # everything the player sees and hears: rendering, input, menus, HUD, effects, audio, saves
 └── maps/    # map1–3 as JSON: path control points, pads and 20 waves each
-tests/       # Vitest tests
+tests/       # Vitest tests; helpers/balanceBot.ts plays plans for the balance tests
 docs/adr/    # architecture decisions
 ```
 

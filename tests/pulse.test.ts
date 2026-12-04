@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { createRun, type MapData, type Run, type SimEvent } from '../src/sim';
+import { createRun, WAVE_CLEAR_BONUS, type MapData, type Run, type SimEvent } from '../src/sim';
 
 const testMap = (count = 1): MapData => ({
   id: 't', name: 'T', width: 1280, height: 720,
@@ -62,7 +62,7 @@ describe('Defeats', () => {
     expect(events.some((e) => e.type === 'leak')).toBe(false);
     const s = run.snapshot();
     expect(s.enemies).toHaveLength(0);
-    expect(s.credits).toBe(80); // 100 - 50 build + 5 bounty + 25 wave-clear bonus
+    expect(s.credits).toBe(100 - 50 + 5 + WAVE_CLEAR_BONUS);
     expect(s.score).toBe(10);
   });
 
@@ -74,7 +74,7 @@ describe('Defeats', () => {
     expect(run.snapshot().score).toBe(10);
     run.build(2, 'pulse');
     expect(run.snapshot().score).toBe(10);
-    expect(run.snapshot().credits).toBe(30); // incl. 25 wave-clear bonus
+    expect(run.snapshot().credits).toBe(100 - 50 + 5 + WAVE_CLEAR_BONUS - 50);
   });
 
   it('targets the First enemy (furthest progress) in range', () => {

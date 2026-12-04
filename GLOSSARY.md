@@ -96,6 +96,14 @@ _Avoid_: Escape, breach
 The currency earned from defeats and waves and spent on towers and tiers.
 _Avoid_: Points, money, gold
 
+**Bounty**:
+The credits an enemy is worth when it is defeated; it depends only on the enemy type.
+_Avoid_: Reward, loot, drop
+
+**Clear bonus**:
+The fixed credits added when a wave is cleared.
+_Avoid_: Wave reward, completion bonus
+
 **Score**:
 The final result of a run, used only for ranking and never spent.
 _Avoid_: Points
@@ -110,6 +118,10 @@ _Avoid_: Game, match, session
 
 **Stars**:
 A 1-to-3 rating of a won run, based on lives left: 3 at 18–20, 2 at 10–17, 1 at 1–9.
+
+**Wave scaling**:
+The rule that makes each wave's enemies tougher than the last, by raising their health and, at set waves, their armor.
+_Avoid_: Difficulty level, wave level
 
 ## Controls
 
