@@ -1,6 +1,7 @@
 // Visual polish driven by Simulation events: floating numbers, particle bursts, screen shake and glow.
 // fxFor is pure (tested in node); FxLayer owns render-only state and never feeds back into the Simulation.
 import type { AbilityKind, SimEvent } from '../sim';
+import { DISRUPTION_COLOR } from './render';
 
 export interface FxOptions {
   screenShake: boolean;
@@ -20,6 +21,24 @@ const DAMAGE_COLOR = '#f8fafc';
 const CREDIT_COLOR = '#fbbf24';
 const HIT_COLOR = '#fde68a';
 const DEFEAT_COLOR = '#fb7185';
+
+interface AbilityVisual {
+  color: string;
+  /** Screen shake when it hits; 0 for none. */
+  shake: number;
+  /** Render frames the hit's wave lasts. */
+  frames: number;
+  /** Wave radius as a fraction of the ability radius at progress k (0..1), unless reduced motion holds it at 1. */
+  grow: (k: number) => number;
+  /** Wave stroke width at progress k. */
+  width: (k: number) => number;
+}
+
+/** How each ability's hit looks: the pulse holds at the radius, the stomp's shockwave rushes out thick. */
+const ABILITY_VISUALS: Record<AbilityKind, AbilityVisual> = {
+  pulse: { color: DISRUPTION_COLOR, shake: 0, frames: 24, grow: (k) => 0.85 + 0.15 * k, width: () => 4 },
+  stomp: { color: '#fda4af', shake: 6, frames: 32, grow: (k) => 0.3 + 0.7 * k, width: (k) => 8 * (1 - k) + 2 },
+};
 
 /** Effects to spawn for one step's events. */
 export function fxFor(events: readonly SimEvent[], o: FxOptions): FxSpawn[] {
@@ -41,12 +60,12 @@ export function fxFor(events: readonly SimEvent[], o: FxOptions): FxSpawn[] {
       case 'leak':
         shake(8);
         break;
-      case 'pulseWarning':
+      case 'disruptWarning':
         out.push({ kind: 'warning', x: e.x, y: e.y, radius: e.radius, seconds: e.seconds });
         break;
-      case 'pulse':
+      case 'disrupt':
         out.push({ kind: 'wave', x: e.x, y: e.y, radius: e.radius, ability: e.ability });
-        if (e.ability === 'stomp') shake(6);
+        if (ABILITY_VISUALS[e.ability].shake) shake(ABILITY_VISUALS[e.ability].shake);
         break;
       case 'blast':
         if (e.tower === 'mortar') shake(2);
@@ -58,8 +77,7 @@ export function fxFor(events: readonly SimEvent[], o: FxOptions): FxSpawn[] {
 
 interface Particle { x: number; y: number; vx: number; vy: number; life: number; max: number; color: string }
 interface Ring { x: number; y: number; radius: number; frames: number; life: number; kind: 'warning' | AbilityKind }
-const RING_COLORS = { warning: '#f0abfc', pulse: '#e879f9', stomp: '#fda4af' } as const;
-const WAVE_FRAMES = 24;
+const WARNING_COLOR = '#f0abfc';
 const MAX_RINGS = 60;
 
 interface Floater { x: number; y: number; text: string; color: string; life: number }
@@ -91,7 +109,7 @@ export class FxLayer {
       } else if (f.kind === 'warning' || f.kind === 'wave') {
         if (this.rings.length >= MAX_RINGS) continue;
         // ~60 render frames per second
-        const frames = f.kind === 'warning' ? Math.max(1, Math.round(f.seconds * 60)) : f.ability === 'stomp' ? WAVE_FRAMES + 8 : WAVE_FRAMES;
+        const frames = f.kind === 'warning' ? Math.max(1, Math.round(f.seconds * 60)) : ABILITY_VISUALS[f.ability].frames;
         this.rings.push({ x: f.x, y: f.y, radius: f.radius, frames, life: frames, kind: f.kind === 'warning' ? 'warning' : f.ability });
       } else this.shake = Math.min(14, Math.max(this.shake, f.amount));
     }
@@ -122,8 +140,8 @@ export class FxLayer {
     ctx.globalCompositeOperation = 'source-over';
     for (const r of this.rings) {
       const k = 1 - r.life / r.frames;
-      ctx.strokeStyle = RING_COLORS[r.kind];
       if (r.kind === 'warning') {
+        ctx.strokeStyle = WARNING_COLOR;
         // grows to the full radius as the warning runs out
         ctx.globalAlpha = 0.35 + 0.5 * k;
         ctx.lineWidth = 2;
@@ -131,13 +149,13 @@ export class FxLayer {
         ctx.beginPath(); ctx.arc(r.x, r.y, r.radius * k, 0, Math.PI * 2); ctx.stroke();
         ctx.setLineDash([]);
       } else {
-        // fading wave: the pulse holds at the radius, the stomp's shockwave rushes out thick
-        const radius = r.kind === 'stomp' ? r.radius * (reduced ? 1 : 0.3 + 0.7 * k) : r.radius * (reduced ? 1 : 0.85 + 0.15 * k);
+        const v = ABILITY_VISUALS[r.kind];
+        ctx.strokeStyle = v.color;
         ctx.globalAlpha = (1 - k) * 0.8;
-        ctx.lineWidth = r.kind === 'stomp' ? 8 * (1 - k) + 2 : 4;
-        ctx.beginPath(); ctx.arc(r.x, r.y, radius, 0, Math.PI * 2); ctx.stroke();
+        ctx.lineWidth = v.width(k);
+        ctx.beginPath(); ctx.arc(r.x, r.y, r.radius * (reduced ? 1 : v.grow(k)), 0, Math.PI * 2); ctx.stroke();
         ctx.globalAlpha = (1 - k) * 0.15;
-        ctx.fillStyle = RING_COLORS[r.kind];
+        ctx.fillStyle = v.color;
         ctx.fill();
       }
       r.life--;

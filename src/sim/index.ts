@@ -318,9 +318,9 @@ export interface TowerSnapshot {
   /** Credits returned if sold now. */
   sellValue: number;
   /** Seconds left until it may attack again; 0 when not disrupted. */
-  disruptedSeconds: number;
+  disruptedSecondsLeft: number;
   /** Length in seconds of the disruption in progress (for a countdown ring); 0 when not disrupted. */
-  disruptionSeconds: number;
+  disruptedSecondsTotal: number;
 }
 
 /** What happened to one wave's enemies, reported when the wave is cleared. */
@@ -375,10 +375,13 @@ export type SimEvent =
   | { type: 'shot'; towerId: number; tower: TowerType; enemyId: number; damage: number; from: Point; to: Point }
   | { type: 'blast'; towerId: number; tower: TowerType; x: number; y: number; radius: number }
   /** An ability's warning starts; it hits `warning` seconds later at the enemy's position then. */
-  | { type: 'pulseWarning'; enemyId: number; enemy: EnemyType; ability: AbilityKind; x: number; y: number; radius: number; seconds: number }
+  | ({ type: 'disruptWarning'; seconds: number } & AbilityUse)
   /** An ability hit; `towerIds` are the towers it disrupted. */
-  | { type: 'pulse'; enemyId: number; enemy: EnemyType; ability: AbilityKind; x: number; y: number; radius: number; towerIds: number[] }
+  | ({ type: 'disrupt'; towerIds: number[] } & AbilityUse)
   | { type: 'defeat'; enemyId: number; enemy: EnemyType; credits: number; score: number; x: number; y: number };
+
+/** Who used an ability, which one, and where it is centred. */
+export interface AbilityUse { enemyId: number; enemy: EnemyType; ability: AbilityKind; x: number; y: number; radius: number }
 
 export type CommandResult = { ok: true } | { ok: false; reason: string };
 
@@ -563,16 +566,19 @@ export function createRun(map: MapData, seed: number): Run {
       if (!ability || age === 0) continue;
       const period = Math.round(ability.period * STEP_HZ);
       const phase = age % period;
-      if (phase === period - Math.round(ability.warning * STEP_HZ)) {
+      const use = (): AbilityUse => {
         const pt = path.pointAt(e.progress);
-        events.push({ type: 'pulseWarning', enemyId: e.id, enemy: e.type, ability: ability.kind, x: pt.x, y: pt.y, radius: ability.radius, seconds: ability.warning });
+        return { enemyId: e.id, enemy: e.type, ability: ability.kind, x: pt.x, y: pt.y, radius: ability.radius };
+      };
+      if (phase === period - Math.round(ability.warning * STEP_HZ)) {
+        events.push({ type: 'disruptWarning', ...use(), seconds: ability.warning });
       }
       if (phase !== 0) continue;
-      const pt = path.pointAt(e.progress);
+      const at = use();
       const duration = Math.round(ability.duration * STEP_HZ);
       const towerIds: number[] = [];
       for (const t of towers) {
-        if (Math.hypot(t.x - pt.x, t.y - pt.y) > ability.radius) continue;
+        if (Math.hypot(t.x - at.x, t.y - at.y) > ability.radius) continue;
         towerIds.push(t.id);
         if (duration > t.disrupted) {
           statsFor(e.wave).towerSecondsDisrupted += (duration - t.disrupted) * STEP_SECONDS;
@@ -580,7 +586,7 @@ export function createRun(map: MapData, seed: number): Run {
           t.disruptedTotal = duration;
         }
       }
-      events.push({ type: 'pulse', enemyId: e.id, enemy: e.type, ability: ability.kind, x: pt.x, y: pt.y, radius: ability.radius, towerIds });
+      events.push({ type: 'disrupt', ...at, towerIds });
     }
   }
 
@@ -739,8 +745,8 @@ export function createRun(map: MapData, seed: number): Run {
           tier: t.tier, specialization: t.specialization, targeting: t.targeting, range: t.stats.range,
           upgradeCost: upgradeCost(t.type, t.tier),
           sellValue: sellValue(t.spent),
-          disruptedSeconds: t.disrupted * STEP_SECONDS,
-          disruptionSeconds: t.disruptedTotal * STEP_SECONDS,
+          disruptedSecondsLeft: t.disrupted * STEP_SECONDS,
+          disruptedSecondsTotal: t.disruptedTotal * STEP_SECONDS,
         })),
         enemies: enemies.map((e) => {
           const pt = path.pointAt(e.progress);

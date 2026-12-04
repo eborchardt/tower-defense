@@ -12,7 +12,10 @@ export interface WaveSummary {
   shownAt: number;
 }
 
-const PANEL = { w: 380, h: 221, y: 64 } as const;
+/** Summary rows: the first row's centre below the panel top, spacing, and padding below the last row's centre. */
+const ROWS = { top: 62, step: 25, bottom: 34 } as const;
+const ROW_COUNT = summaryRows({ enemies: 0, defeats: 0, leaks: 0, livesLost: 0, damage: 0, bounty: 0, score: 0, credits: 0, towerSecondsDisrupted: 0 }).length;
+const PANEL = { w: 380, h: ROWS.top + (ROW_COUNT - 1) * ROWS.step + ROWS.bottom, y: 64 } as const;
 
 /** Mobile view: the panel drawn in UI units at this scale, its top-left at (x, y), centred near the map's top. */
 export interface SummaryFit { scale: number; x: number; y: number }
@@ -82,7 +85,7 @@ export function drawSummary(ctx: CanvasRenderingContext2D, s: WaveSummary, now: 
   const rows = summaryRows(st);
   ctx.font = '500 17px Inter, system-ui, sans-serif';
   rows.forEach(([label, value], i) => {
-    const y = PANEL.y + 62 + i * 25;
+    const y = PANEL.y + ROWS.top + i * ROWS.step;
     ctx.textAlign = 'left';
     ctx.fillStyle = '#94a3b8';
     ctx.fillText(label, x + 28, y);

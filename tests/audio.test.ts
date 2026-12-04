@@ -36,7 +36,7 @@ describe('sound cues from Simulation events', () => {
     expect(cuesFor([{ type: 'runLost' }])).toEqual(['runLost']);
   });
   it('maps a Jammer pulse and a Boss stomp to their own sounds', () => {
-    const hit = (enemy: string, ability: string) => ({ type: 'pulse', enemyId: 1, enemy, ability, x: 0, y: 0, radius: 90, towerIds: [] }) as SimEvent;
+    const hit = (enemy: string, ability: string) => ({ type: 'disrupt', enemyId: 1, enemy, ability, x: 0, y: 0, radius: 90, towerIds: [] }) as SimEvent;
     expect(cuesFor([hit('jammer', 'pulse'), hit('boss', 'stomp')])).toEqual(['pulse', 'stomp']);
   });
 });

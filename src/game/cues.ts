@@ -16,7 +16,7 @@ export function cuesFor(events: readonly SimEvent[]): Cue[] {
         add(`fire:${e.tower}`);
         add('hit');
         break;
-      case 'pulse':
+      case 'disrupt':
         add(e.ability);
         break;
       case 'defeat':

@@ -355,7 +355,7 @@ export function createPlayScene(map: MapData, h: PlayHandlers): Scene {
       ctx.save();
       fx.applyShake(ctx);
       mapView.draw(ctx, performance.now(), h.fx().reducedMotion);
-      for (const t of run.snapshot().towers) if (t.disruptedSeconds === 0) drawGlow(ctx, t.x, t.y, 40, TOWER_COLORS[t.type]);
+      for (const t of run.snapshot().towers) if (t.disruptedSecondsLeft === 0) drawGlow(ctx, t.x, t.y, 40, TOWER_COLORS[t.type]);
       drawTowers(ctx, run, h.fx().reducedMotion, performance.now());
       if (run.snapshot().wave === 0) mapView.drawLabels(ctx);
       drawEnemies(ctx, run);

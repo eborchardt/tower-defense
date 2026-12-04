@@ -31,7 +31,7 @@ function untilWarning(map: MapData, seed: number, towers: TowerType[]): { run: R
   const run = createRun(map, seed);
   run.startWave();
   const log: Logged[] = [];
-  while (!ofType(log, 'pulseWarning').length) play(run, 1, log);
+  while (!ofType(log, 'disruptWarning').length) play(run, 1, log);
   towers.forEach((t, i) => expect(run.build(i, t).ok).toBe(true));
   return { run, log };
 }
@@ -42,15 +42,15 @@ describe('Jammer pulse', () => {
     const { run, log } = untilWarning(testMap([jammer()], [pulseX('jammer')]), 1, ['lance']);
     play(run, steps(JAM.warning) + 5, log);
     const spawn = ofType(log, 'enemySpawned')[0].step;
-    const warn = ofType(log, 'pulseWarning');
-    const pulse = ofType(log, 'pulse');
+    const warn = ofType(log, 'disruptWarning');
+    const pulse = ofType(log, 'disrupt');
     expect(pulse.map((p) => p.step)).toEqual([spawn + steps(JAM.period)]);
     expect(warn.map((w) => w.step)).toEqual([spawn + steps(JAM.period) - steps(JAM.warning)]);
     expect(warn[0].event).toMatchObject({ enemy: 'jammer', ability: 'pulse', radius: JAM.radius });
     expect(pulse[0].event).toMatchObject({ enemy: 'jammer', ability: 'pulse', radius: JAM.radius, towerIds: [1] });
     const tower = run.snapshot().towers[0];
-    expect(tower.disruptedSeconds).toBeCloseTo((steps(JAM.duration) - (run.snapshot().step - pulse[0].step)) / STEP_HZ, 5);
-    expect(tower.disruptionSeconds).toBe(JAM.duration);
+    expect(tower.disruptedSecondsLeft).toBeCloseTo((steps(JAM.duration) - (run.snapshot().step - pulse[0].step)) / STEP_HZ, 5);
+    expect(tower.disruptedSecondsTotal).toBe(JAM.duration);
   });
 
   it('a disrupted tower does not fire for the duration, then resumes; a tower outside keeps firing', () => {
@@ -58,7 +58,7 @@ describe('Jammer pulse', () => {
     const map = testMap([jammer(), { enemy: 'grunt', count: 80, interval: 0.25 }], [x, x + JAM.radius + 40]);
     const { run, log } = untilWarning(map, 1, ['pulse', 'pulse']);
     play(run, steps(JAM.warning + JAM.duration) + 120, log);
-    const p = ofType(log, 'pulse')[0];
+    const p = ofType(log, 'disrupt')[0];
     expect(p.event.towerIds).toEqual([1]);
     const shots = (id: number, from: number, to: number) =>
       ofType(log, 'shot').filter((s) => s.event.towerId === id && s.step >= from && s.step < to).length;
@@ -71,16 +71,16 @@ describe('Jammer pulse', () => {
   it('overlapping pulses extend the disruption to the larger remaining time but do not stack', () => {
     const { run, log } = untilWarning(testMap([jammer(2, 0.5)], [pulseX('jammer') + 15]), 1, ['lance']);
     play(run, steps(JAM.warning + 0.6), log);
-    const pulses = ofType(log, 'pulse').filter((p) => p.event.towerIds.includes(1));
+    const pulses = ofType(log, 'disrupt').filter((p) => p.event.towerIds.includes(1));
     expect(pulses.length).toBe(2);
     const sinceSecond = run.snapshot().step - pulses[1].step;
-    expect(run.snapshot().towers[0].disruptedSeconds).toBeCloseTo((steps(JAM.duration) - sinceSecond) / STEP_HZ, 5);
+    expect(run.snapshot().towers[0].disruptedSecondsLeft).toBeCloseTo((steps(JAM.duration) - sinceSecond) / STEP_HZ, 5);
   });
 
   it('upgrade, retarget and sell work on a disrupted tower and keep the disruption', () => {
     const { run } = untilWarning(testMap([jammer()], [pulseX('jammer')]), 1, ['lance']);
     play(run, steps(JAM.warning) + 1);
-    const disrupted = () => run.snapshot().towers[0].disruptedSeconds;
+    const disrupted = () => run.snapshot().towers[0].disruptedSecondsLeft;
     const before = disrupted();
     expect(before).toBeGreaterThan(0);
     expect(run.upgrade(1)).toEqual({ ok: true });
@@ -95,7 +95,7 @@ describe('Jammer pulse', () => {
     const x = pulseX('jammer');
     const { run, log } = untilWarning(testMap([jammer()], [x - 20, x + 20]), 1, ['pulse', 'pulse']);
     play(run, 60 * 120, log);
-    expect(ofType(log, 'pulse')[0].event.towerIds).toEqual([1, 2]);
+    expect(ofType(log, 'disrupt')[0].event.towerIds).toEqual([1, 2]);
     const cleared = ofType(log, 'waveCleared')[0];
     expect(cleared.event.stats.towerSecondsDisrupted).toBeGreaterThanOrEqual(2 * JAM.duration - 1e-9);
   });
@@ -103,8 +103,8 @@ describe('Jammer pulse', () => {
   it('a tower outside the radius is not disrupted', () => {
     const { run, log } = untilWarning(testMap([jammer()], [pulseX('jammer') + JAM.radius + 10]), 1, ['frost']);
     play(run, steps(JAM.warning) + 1, log);
-    expect(ofType(log, 'pulse')[0].event.towerIds).toEqual([]);
-    expect(run.snapshot().towers[0].disruptedSeconds).toBe(0);
+    expect(ofType(log, 'disrupt')[0].event.towerIds).toEqual([]);
+    expect(run.snapshot().towers[0].disruptedSecondsLeft).toBe(0);
   });
 
   it('same-seed runs with Jammers replay identically', () => {
@@ -124,10 +124,55 @@ describe('Boss stomp', () => {
     const x = pulseX('boss');
     const { run, log } = untilWarning(testMap([{ enemy: 'boss', count: 1, interval: 1 }], [x + stomp.radius - 50, x + stomp.radius + 30]), 1, ['frost', 'frost']);
     play(run, steps(stomp.warning) + 1, log);
-    const p = ofType(log, 'pulse');
+    const p = ofType(log, 'disrupt');
     expect(p).toHaveLength(1);
     expect(p[0].event).toMatchObject({ enemy: 'boss', ability: 'stomp', radius: stomp.radius, towerIds: [1] });
-    expect(ofType(log, 'pulseWarning')[0].step).toBe(p[0].step - steps(stomp.warning));
-    expect(run.snapshot().towers[0].disruptionSeconds).toBe(stomp.duration);
+    expect(ofType(log, 'disruptWarning')[0].step).toBe(p[0].step - steps(stomp.warning));
+    expect(run.snapshot().towers[0].disruptedSecondsTotal).toBe(stomp.duration);
+  });
+});
+
+describe('Disruption review cases', () => {
+  it('specialize works on a disrupted tower and keeps the disruption', () => {
+    const { run } = untilWarning(testMap([jammer()], [pulseX('jammer')]), 1, ['lance']);
+    play(run, steps(JAM.warning) + 1);
+    expect(run.upgrade(1)).toEqual({ ok: true });
+    const before = run.snapshot().towers[0].disruptedSecondsLeft;
+    expect(before).toBeGreaterThan(0);
+    expect(run.upgrade(1, 'rail')).toEqual({ ok: true });
+    expect(run.snapshot().towers[0]).toMatchObject({ specialization: 'rail', disruptedSecondsLeft: before });
+  });
+
+  /** Ability events for enemy 1 logged after it was defeated or leaked. */
+  const afterGone = (log: Logged[], gone: 'defeat' | 'leak') => {
+    const i = log.findIndex((l) => l.event.type === gone && l.event.enemyId === 1);
+    expect(i).toBeGreaterThanOrEqual(0);
+    return log.slice(i).filter((l) => l.event.type === 'disrupt' || l.event.type === 'disruptWarning');
+  };
+
+  it('a leaked Jammer never pulses again, even on the step it would have pulsed', () => {
+    const map = testMap([jammer()], []);
+    map.path = [[0, 0], [pulseX('jammer'), 0]];
+    const run = createRun(map, 1);
+    run.startWave();
+    expect(afterGone(play(run, 60 * 10), 'leak')).toEqual([]);
+  });
+
+  it('a defeated Jammer never pulses again', () => {
+    const run = createRun(testMap([jammer()], [60, 120, 180, 240]), 1);
+    for (let i = 0; i < 4; i++) run.build(i, 'lance');
+    run.startWave();
+    expect(afterGone(play(run, 60 * 20), 'defeat')).toEqual([]);
+  });
+
+  it('a Frost tower in range of the path but outside the pulse radius slows the Jammer', () => {
+    const map = testMap([jammer()], []);
+    map.pads = [{ x: 600, y: JAM.radius + 5 }];
+    const run = createRun(map, 1);
+    run.build(0, 'frost');
+    run.startWave();
+    const log = play(run, 60 * 20);
+    expect(ofType(log, 'disrupt').every((p) => p.event.towerIds.length === 0)).toBe(true);
+    expect(ofType(log, 'shot').some((s) => s.event.tower === 'frost' && s.event.enemyId === 1)).toBe(true);
   });
 });

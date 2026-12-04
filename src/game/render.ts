@@ -7,6 +7,18 @@ export const TOWER_COLORS = {
   pulse: '#a78bfa', arc: '#fde047', frost: '#67e8f9', mortar: '#fb923c', lance: '#f472b6',
 } as const;
 
+/** Pink of the Jammer and of disruption (its rings and a disrupted tower's countdown). */
+export const DISRUPTION_COLOR = '#e879f9';
+
+/** A closed star of points spikes, alternating radius r and r * 0.5, first spike pointing up. */
+export function starPath(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, points: number): void {
+  for (let i = 0; i < points * 2; i++) {
+    const a = (Math.PI / points) * i - Math.PI / 2, d = i % 2 ? r * 0.5 : r;
+    ctx.lineTo(x + d * Math.cos(a), y + d * Math.sin(a));
+  }
+  ctx.closePath();
+}
+
 type ShapeFn = (ctx: CanvasRenderingContext2D, x: number, y: number, r: number) => void;
 
 interface TowerVisual {
@@ -25,13 +37,7 @@ export const TOWER_VISUALS: Record<TowerType, TowerVisual> = {
     beam: { width: 3, frames: 6, jagged: false }, blast: 'burst',
   },
   arc: { // star; lightning beam
-    shape: (ctx, x, y, r) => {
-      for (let i = 0; i < 10; i++) {
-        const a = (Math.PI / 5) * i - Math.PI / 2, rr = i % 2 ? r * 0.5 : r;
-        ctx.lineTo(x + rr * Math.cos(a), y + rr * Math.sin(a));
-      }
-      ctx.closePath();
-    },
+    shape: (ctx, x, y, r) => starPath(ctx, x, y, r, 5),
     beam: { width: 2, frames: 6, jagged: true }, blast: 'burst',
   },
   frost: { // hexagon; hits shown by its expanding ring
@@ -61,12 +67,11 @@ export function towerShape(ctx: CanvasRenderingContext2D, type: TowerType, x: nu
 
 /** Colour of a disrupted tower and its countdown ring. */
 export const DISRUPTED_COLOR = '#64748b';
-const DISRUPTED_RING = '#e879f9';
 
 /** Towers; a disrupted one is drawn grey with a ring shrinking as its time runs out, and flickers unless reduced motion is on. */
-export function drawTowers(ctx: CanvasRenderingContext2D, run: Run, reducedMotion = false, now = 0): void {
+export function drawTowers(ctx: CanvasRenderingContext2D, run: Run, reducedMotion: boolean, now: number): void {
   for (const t of run.snapshot().towers) {
-    const disrupted = t.disruptedSeconds > 0;
+    const disrupted = t.disruptedSecondsLeft > 0;
     towerShape(ctx, t.type, t.x, t.y, PAD_RADIUS - 6);
     ctx.fillStyle = disrupted ? DISRUPTED_COLOR : TOWER_COLORS[t.type];
     ctx.shadowColor = TOWER_COLORS[t.type];
@@ -76,10 +81,10 @@ export function drawTowers(ctx: CanvasRenderingContext2D, run: Run, reducedMotio
     ctx.globalAlpha = 1;
     ctx.shadowBlur = 0;
     if (!disrupted) continue;
-    const left = t.disruptionSeconds > 0 ? Math.min(1, t.disruptedSeconds / t.disruptionSeconds) : 1;
+    const left = t.disruptedSecondsTotal > 0 ? Math.min(1, t.disruptedSecondsLeft / t.disruptedSecondsTotal) : 1;
     ctx.beginPath();
     ctx.arc(t.x, t.y, PAD_RADIUS, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * left);
-    ctx.strokeStyle = DISRUPTED_RING;
+    ctx.strokeStyle = DISRUPTION_COLOR;
     ctx.lineWidth = 3;
     ctx.stroke();
     if (!reducedMotion) {
@@ -165,7 +170,7 @@ export const PAD_RADIUS = 22;
 /** Width of the path's glow stroke. */
 export const PATH_GLOW_WIDTH = 34;
 export const ENEMY_COLORS = {
-  grunt: '#f97316', runner: '#facc15', tank: '#64748b', swarm: '#a3e635', flyer: '#38bdf8', boss: '#e11d48', jammer: '#e879f9',
+  grunt: '#f97316', runner: '#facc15', tank: '#64748b', swarm: '#a3e635', flyer: '#38bdf8', boss: '#e11d48', jammer: DISRUPTION_COLOR,
 } as const;
 export const ENEMY_RADIUS = 10;
 const ENEMY_SIZE = { grunt: 10, runner: 8, tank: 13, swarm: 5, flyer: 9, boss: 20, jammer: 11 } as const;
@@ -187,13 +192,7 @@ function enemyShape(ctx: CanvasRenderingContext2D, type: keyof typeof ENEMY_SIZE
       }
       ctx.closePath(); break;
     case 'jammer': // eight-point spiked star (an emitter)
-      for (let i = 0; i < 16; i++) {
-        const a = (Math.PI / 8) * i - Math.PI / 2;
-        const d = i % 2 ? r * 0.5 : r;
-        if (i === 0) ctx.moveTo(x + d * Math.cos(a), y + d * Math.sin(a));
-        else ctx.lineTo(x + d * Math.cos(a), y + d * Math.sin(a));
-      }
-      ctx.closePath(); break;
+      starPath(ctx, x, y, r, 8); break;
     default:
       ctx.arc(x, y, r, 0, Math.PI * 2);
   }
