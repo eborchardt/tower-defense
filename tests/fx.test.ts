@@ -25,4 +25,16 @@ describe('fxFor', () => {
     expect(fxFor([leak], on).some((f) => f.kind === 'shake')).toBe(true);
     expect(fxFor([leak], { ...on, screenShake: false }).some((f) => f.kind === 'shake')).toBe(false);
   });
+  const warn = { type: 'pulseWarning', enemyId: 4, enemy: 'jammer', ability: 'pulse', x: 5, y: 6, radius: 90, seconds: 0.5 } as SimEvent;
+  const pulse = { type: 'pulse', enemyId: 4, enemy: 'jammer', ability: 'pulse', x: 5, y: 6, radius: 90, towerIds: [1] } as SimEvent;
+  const stomp = { type: 'pulse', enemyId: 5, enemy: 'boss', ability: 'stomp', x: 7, y: 8, radius: 130, towerIds: [] } as SimEvent;
+  it('grows a warning ring over the warning time, then a pulse wave or a stomp shockwave', () => {
+    expect(fxFor([warn], on)).toEqual([{ kind: 'warning', x: 5, y: 6, radius: 90, seconds: 0.5 }]);
+    expect(fxFor([pulse], on)).toContainEqual({ kind: 'wave', x: 5, y: 6, radius: 90, ability: 'pulse' });
+    expect(fxFor([stomp], on)).toContainEqual({ kind: 'wave', x: 7, y: 8, radius: 130, ability: 'stomp' });
+  });
+  it('a stomp shakes the screen only when screen shake is on', () => {
+    expect(fxFor([stomp], on).some((f) => f.kind === 'shake')).toBe(true);
+    expect(fxFor([stomp], { ...on, screenShake: false }).some((f) => f.kind === 'shake')).toBe(false);
+  });
 });

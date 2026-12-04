@@ -59,14 +59,41 @@ export function towerShape(ctx: CanvasRenderingContext2D, type: TowerType, x: nu
   TOWER_VISUALS[type].shape(ctx, x, y, r);
 }
 
-export function drawTowers(ctx: CanvasRenderingContext2D, run: Run): void {
+/** Colour of a disrupted tower and its countdown ring. */
+export const DISRUPTED_COLOR = '#64748b';
+const DISRUPTED_RING = '#e879f9';
+
+/** Towers; a disrupted one is drawn grey with a ring shrinking as its time runs out, and flickers unless reduced motion is on. */
+export function drawTowers(ctx: CanvasRenderingContext2D, run: Run, reducedMotion = false, now = 0): void {
   for (const t of run.snapshot().towers) {
+    const disrupted = t.disruptedSeconds > 0;
     towerShape(ctx, t.type, t.x, t.y, PAD_RADIUS - 6);
-    ctx.fillStyle = TOWER_COLORS[t.type];
+    ctx.fillStyle = disrupted ? DISRUPTED_COLOR : TOWER_COLORS[t.type];
     ctx.shadowColor = TOWER_COLORS[t.type];
-    ctx.shadowBlur = 12;
+    ctx.shadowBlur = disrupted ? 0 : 12;
+    if (disrupted && !reducedMotion) ctx.globalAlpha = 0.55 + 0.45 * Math.abs(Math.sin(now / 37 + t.id * 1.7));
     ctx.fill();
+    ctx.globalAlpha = 1;
     ctx.shadowBlur = 0;
+    if (!disrupted) continue;
+    const left = t.disruptionSeconds > 0 ? Math.min(1, t.disruptedSeconds / t.disruptionSeconds) : 1;
+    ctx.beginPath();
+    ctx.arc(t.x, t.y, PAD_RADIUS, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * left);
+    ctx.strokeStyle = DISRUPTED_RING;
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    if (!reducedMotion) {
+      // static: a few short random dashes across the tower
+      ctx.strokeStyle = 'rgba(226,232,240,0.7)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (let i = 0; i < 3; i++) {
+        const yy = t.y + (Math.random() * 2 - 1) * (PAD_RADIUS - 8);
+        const xx = t.x + (Math.random() * 2 - 1) * (PAD_RADIUS - 12);
+        ctx.moveTo(xx - 5, yy); ctx.lineTo(xx + 5, yy);
+      }
+      ctx.stroke();
+    }
   }
 }
 
@@ -138,7 +165,7 @@ export const PAD_RADIUS = 22;
 /** Width of the path's glow stroke. */
 export const PATH_GLOW_WIDTH = 34;
 export const ENEMY_COLORS = {
-  grunt: '#f97316', runner: '#facc15', tank: '#64748b', swarm: '#a3e635', flyer: '#38bdf8', boss: '#e11d48', jammer: '#c026d3',
+  grunt: '#f97316', runner: '#facc15', tank: '#64748b', swarm: '#a3e635', flyer: '#38bdf8', boss: '#e11d48', jammer: '#e879f9',
 } as const;
 export const ENEMY_RADIUS = 10;
 const ENEMY_SIZE = { grunt: 10, runner: 8, tank: 13, swarm: 5, flyer: 9, boss: 20, jammer: 11 } as const;
@@ -159,6 +186,14 @@ function enemyShape(ctx: CanvasRenderingContext2D, type: keyof typeof ENEMY_SIZE
         else ctx.lineTo(x + r * Math.cos(a), y + r * Math.sin(a));
       }
       ctx.closePath(); break;
+    case 'jammer': // eight-point spiked star (an emitter)
+      for (let i = 0; i < 16; i++) {
+        const a = (Math.PI / 8) * i - Math.PI / 2;
+        const d = i % 2 ? r * 0.5 : r;
+        if (i === 0) ctx.moveTo(x + d * Math.cos(a), y + d * Math.sin(a));
+        else ctx.lineTo(x + d * Math.cos(a), y + d * Math.sin(a));
+      }
+      ctx.closePath(); break;
     default:
       ctx.arc(x, y, r, 0, Math.PI * 2);
   }
@@ -177,6 +212,9 @@ export function drawEnemies(ctx: CanvasRenderingContext2D, run: Run): void {
     ctx.fill();
     if (e.slowed) {
       ctx.strokeStyle = TOWER_COLORS.frost; ctx.lineWidth = 2; ctx.stroke();
+    } else if (e.type === 'jammer') {
+      ctx.strokeStyle = '#fdf4ff'; ctx.lineWidth = 1.5; ctx.stroke();
+      ctx.beginPath(); ctx.arc(e.x, y, r * 0.25, 0, Math.PI * 2); ctx.fillStyle = '#fdf4ff'; ctx.fill();
     } else if (e.type === 'tank' || e.type === 'boss') {
       ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 2; ctx.stroke();
     }

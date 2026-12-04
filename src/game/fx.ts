@@ -1,6 +1,6 @@
 // Visual polish driven by Simulation events: floating numbers, particle bursts, screen shake and glow.
 // fxFor is pure (tested in node); FxLayer owns render-only state and never feeds back into the Simulation.
-import type { SimEvent } from '../sim';
+import type { AbilityKind, SimEvent } from '../sim';
 
 export interface FxOptions {
   screenShake: boolean;
@@ -10,7 +10,11 @@ export interface FxOptions {
 export type FxSpawn =
   | { kind: 'number'; x: number; y: number; text: string; color: string }
   | { kind: 'burst'; x: number; y: number; count: number; color: string }
-  | { kind: 'shake'; amount: number };
+  | { kind: 'shake'; amount: number }
+  /** A ring growing to `radius` over `seconds` (an ability's warning). */
+  | { kind: 'warning'; x: number; y: number; radius: number; seconds: number }
+  /** A fading wave when an ability hits: a pulse wave or a stomp shockwave. */
+  | { kind: 'wave'; x: number; y: number; radius: number; ability: AbilityKind };
 
 const DAMAGE_COLOR = '#f8fafc';
 const CREDIT_COLOR = '#fbbf24';
@@ -37,6 +41,13 @@ export function fxFor(events: readonly SimEvent[], o: FxOptions): FxSpawn[] {
       case 'leak':
         shake(8);
         break;
+      case 'pulseWarning':
+        out.push({ kind: 'warning', x: e.x, y: e.y, radius: e.radius, seconds: e.seconds });
+        break;
+      case 'pulse':
+        out.push({ kind: 'wave', x: e.x, y: e.y, radius: e.radius, ability: e.ability });
+        if (e.ability === 'stomp') shake(6);
+        break;
       case 'blast':
         if (e.tower === 'mortar') shake(2);
         break;
@@ -46,6 +57,11 @@ export function fxFor(events: readonly SimEvent[], o: FxOptions): FxSpawn[] {
 }
 
 interface Particle { x: number; y: number; vx: number; vy: number; life: number; max: number; color: string }
+interface Ring { x: number; y: number; radius: number; frames: number; life: number; kind: 'warning' | AbilityKind }
+const RING_COLORS = { warning: '#f0abfc', pulse: '#e879f9', stomp: '#fda4af' } as const;
+const WAVE_FRAMES = 24;
+const MAX_RINGS = 60;
+
 interface Floater { x: number; y: number; text: string; color: string; life: number }
 
 const MAX_PARTICLES = 600;
@@ -57,6 +73,7 @@ export class FxLayer {
   private particles: Particle[] = [];
   private floaters: Floater[] = [];
   private shake = 0;
+  private rings: Ring[] = [];
   constructor(private options: () => FxOptions) {}
 
   push(events: readonly SimEvent[]): void {
@@ -71,6 +88,11 @@ export class FxLayer {
           const max = 20 + Math.random() * 15;
           this.particles.push({ x: f.x, y: f.y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: max, max, color: f.color });
         }
+      } else if (f.kind === 'warning' || f.kind === 'wave') {
+        if (this.rings.length >= MAX_RINGS) continue;
+        // ~60 render frames per second
+        const frames = f.kind === 'warning' ? Math.max(1, Math.round(f.seconds * 60)) : f.ability === 'stomp' ? WAVE_FRAMES + 8 : WAVE_FRAMES;
+        this.rings.push({ x: f.x, y: f.y, radius: f.radius, frames, life: frames, kind: f.kind === 'warning' ? 'warning' : f.ability });
       } else this.shake = Math.min(14, Math.max(this.shake, f.amount));
     }
   }
@@ -98,6 +120,28 @@ export class FxLayer {
       p.life--;
     }
     ctx.globalCompositeOperation = 'source-over';
+    for (const r of this.rings) {
+      const k = 1 - r.life / r.frames;
+      ctx.strokeStyle = RING_COLORS[r.kind];
+      if (r.kind === 'warning') {
+        // grows to the full radius as the warning runs out
+        ctx.globalAlpha = 0.35 + 0.5 * k;
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 6]);
+        ctx.beginPath(); ctx.arc(r.x, r.y, r.radius * k, 0, Math.PI * 2); ctx.stroke();
+        ctx.setLineDash([]);
+      } else {
+        // fading wave: the pulse holds at the radius, the stomp's shockwave rushes out thick
+        const radius = r.kind === 'stomp' ? r.radius * (reduced ? 1 : 0.3 + 0.7 * k) : r.radius * (reduced ? 1 : 0.85 + 0.15 * k);
+        ctx.globalAlpha = (1 - k) * 0.8;
+        ctx.lineWidth = r.kind === 'stomp' ? 8 * (1 - k) + 2 : 4;
+        ctx.beginPath(); ctx.arc(r.x, r.y, radius, 0, Math.PI * 2); ctx.stroke();
+        ctx.globalAlpha = (1 - k) * 0.15;
+        ctx.fillStyle = RING_COLORS[r.kind];
+        ctx.fill();
+      }
+      r.life--;
+    }
     ctx.font = '700 14px Inter, system-ui, sans-serif';
     ctx.textAlign = 'center';
     for (const f of this.floaters) {
@@ -110,6 +154,7 @@ export class FxLayer {
     ctx.restore();
     this.particles = this.particles.filter((p) => p.life > 0);
     this.floaters = this.floaters.filter((f) => f.life > 0);
+    this.rings = this.rings.filter((r) => r.life > 0);
   }
 }
 
