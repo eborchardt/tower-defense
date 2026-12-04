@@ -138,10 +138,10 @@ export const PAD_RADIUS = 22;
 /** Width of the path's glow stroke. */
 export const PATH_GLOW_WIDTH = 34;
 export const ENEMY_COLORS = {
-  grunt: '#f97316', runner: '#facc15', tank: '#64748b', swarm: '#a3e635', flyer: '#38bdf8', boss: '#e11d48',
+  grunt: '#f97316', runner: '#facc15', tank: '#64748b', swarm: '#a3e635', flyer: '#38bdf8', boss: '#e11d48', jammer: '#c026d3',
 } as const;
 export const ENEMY_RADIUS = 10;
-const ENEMY_SIZE = { grunt: 10, runner: 8, tank: 13, swarm: 5, flyer: 9, boss: 20 } as const;
+const ENEMY_SIZE = { grunt: 10, runner: 8, tank: 13, swarm: 5, flyer: 9, boss: 20, jammer: 11 } as const;
 
 function enemyShape(ctx: CanvasRenderingContext2D, type: keyof typeof ENEMY_SIZE, x: number, y: number, r: number): void {
   ctx.beginPath();

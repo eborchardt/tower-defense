@@ -18,7 +18,7 @@ export const RANGE_MEDIUM = 200;
 
 export const TOWER_NAMES: Record<TowerType, string> = { pulse: 'Pulse', arc: 'Arc', frost: 'Frost', mortar: 'Mortar', lance: 'Lance' };
 export const ENEMY_NAMES: Record<EnemyType, string> = {
-  grunt: 'Grunt', runner: 'Runner', tank: 'Tank', swarm: 'Swarm', flyer: 'Flyer', boss: 'Boss',
+  grunt: 'Grunt', runner: 'Runner', tank: 'Tank', swarm: 'Swarm', flyer: 'Flyer', boss: 'Boss', jammer: 'Jammer',
 };
 
 const fmt = (n: number) => String(Math.round(n * 100) / 100);

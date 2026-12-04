@@ -26,7 +26,7 @@ describe('Wave summary', () => {
     const events = runUntil(run, (ev) => ev.some((e) => e.type === 'waveCleared'));
     expect(cleared(events, 1)?.stats).toEqual({
       enemies: 3, defeats: 0, leaks: 3, livesLost: 3, bounty: 0, damage: 0, score: 0,
-      credits: WAVE_CLEAR_BONUS,
+      credits: WAVE_CLEAR_BONUS, towerSecondsDisrupted: 0,
     });
   });
 
@@ -41,7 +41,7 @@ describe('Wave summary', () => {
     expect(cleared(events, 1)?.stats).toEqual({
       enemies: 2, defeats: 2, leaks: 0, livesLost: 0,
       bounty: 2 * g.bounty, score: 2 * g.score, damage,
-      credits: 2 * g.bounty + WAVE_CLEAR_BONUS,
+      credits: 2 * g.bounty + WAVE_CLEAR_BONUS, towerSecondsDisrupted: 0,
     });
     expect(damage).toBeGreaterThanOrEqual(2 * g.health);
     expect(TOWER_STATS.pulse.damage).toBeGreaterThan(0);
