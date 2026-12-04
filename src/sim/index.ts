@@ -20,14 +20,31 @@ export function nextSpeed(speed: Speed): Speed {
 export const STARTING_LIVES = 20;
 export const STARTING_CREDITS = 100;
 /** Credits paid when every enemy of a wave has been defeated or has leaked. */
-export const WAVE_CLEAR_BONUS = 65;
+export const WAVE_CLEAR_BONUS = 30;
 
 export interface PadData {
   x: number;
   y: number;
 }
 
-export type EnemyType = 'grunt' | 'runner' | 'tank' | 'swarm' | 'flyer' | 'boss';
+export type EnemyType = 'grunt' | 'runner' | 'tank' | 'swarm' | 'flyer' | 'boss' | 'jammer';
+
+/** Kinds of disrupting ability; both share the EnemyAbility shape. */
+export type AbilityKind = 'pulse' | 'stomp';
+
+/**
+ * A periodic ability that disrupts towers (Jammer pulse, Boss stomp). Counted in fixed steps from
+ * the enemy's spawn: it hits every `period` seconds, with a warning `warning` seconds before.
+ */
+export interface EnemyAbility {
+  kind: AbilityKind;
+  period: number;
+  warning: number;
+  /** Towers whose centre is within this many map units are disrupted. */
+  radius: number;
+  /** Seconds of disruption; overlapping hits take the larger remaining time, never stack. */
+  duration: number;
+}
 
 export interface EnemyStats {
   /** Path units per second. */
@@ -47,6 +64,8 @@ export interface EnemyStats {
   bounty: number;
   /** Score awarded on defeat (never spent). */
   score: number;
+  /** Disrupts nearby towers periodically. */
+  ability?: EnemyAbility;
 }
 
 export const ENEMY_STATS: Record<EnemyType, EnemyStats> = {
@@ -55,7 +74,10 @@ export const ENEMY_STATS: Record<EnemyType, EnemyStats> = {
   tank: { speed: 45, health: 55, armor: 2, armored: true, flying: false, groupSize: 1, leakCost: 1, bounty: 12, score: 25 },
   swarm: { speed: 95, health: 3, armor: 0, armored: false, flying: false, groupSize: 5, leakCost: 1, bounty: 1, score: 3 },
   flyer: { speed: 90, health: 11, armor: 0, armored: false, flying: true, groupSize: 1, leakCost: 1, bounty: 6, score: 12 },
-  boss: { speed: 35, health: 420, armor: 3, armored: true, flying: false, groupSize: 1, leakCost: 5, bounty: 100, score: 250 },
+  boss: { speed: 35, health: 420, armor: 3, armored: true, flying: false, groupSize: 1, leakCost: 5, bounty: 100, score: 250,
+    ability: { kind: 'stomp', period: 6, warning: 0.5, radius: 130, duration: 3 } },
+  jammer: { speed: 60, health: 40, armor: 0, armored: false, flying: false, groupSize: 1, leakCost: 1, bounty: 10, score: 20,
+    ability: { kind: 'pulse', period: 4, warning: 0.5, radius: 90, duration: 2.5 } },
 };
 
 /** One hand-written line per enemy type, shown in the Tower guide. */
@@ -66,6 +88,7 @@ export const ENEMY_DESCRIPTIONS: Record<EnemyType, string> = {
   swarm: 'Comes in groups of weak enemies; splash and chains shine.',
   flyer: 'Flies over the path; Mortar cannot hit it.',
   boss: 'Huge health and armor; costs extra lives if it leaks.',
+  jammer: 'Sends out pulses that stop nearby towers attacking for a while.',
 };
 
 /** Base health growth per wave, compounding; a map's waveScalingRate multiplies it. */
@@ -294,6 +317,10 @@ export interface TowerSnapshot {
   upgradeCost: number | null;
   /** Credits returned if sold now. */
   sellValue: number;
+  /** Seconds left until it may attack again; 0 when not disrupted. */
+  disruptedSecondsLeft: number;
+  /** Length in seconds of the disruption in progress (for a countdown ring); 0 when not disrupted. */
+  disruptedSecondsTotal: number;
 }
 
 /** What happened to one wave's enemies, reported when the wave is cleared. */
@@ -310,6 +337,8 @@ export interface WaveStats {
   score: number;
   /** Total credits the wave earned: bounty plus the clear bonus. */
   credits: number;
+  /** Sum over towers of seconds disrupted by this wave's enemies (as applied at each pulse). */
+  towerSecondsDisrupted: number;
 }
 
 export interface Snapshot {
@@ -345,7 +374,14 @@ export type SimEvent =
   /** One hit. An Arc bolt emits one per chained target (`from` = previous link); Mortar one per splashed enemy. */
   | { type: 'shot'; towerId: number; tower: TowerType; enemyId: number; damage: number; from: Point; to: Point }
   | { type: 'blast'; towerId: number; tower: TowerType; x: number; y: number; radius: number }
+  /** An ability's warning starts; it hits `warning` seconds later at the enemy's position then. */
+  | ({ type: 'disruptWarning'; seconds: number } & AbilityUse)
+  /** An ability hit; `towerIds` are the towers it disrupted. */
+  | ({ type: 'disrupt'; towerIds: number[] } & AbilityUse)
   | { type: 'defeat'; enemyId: number; enemy: EnemyType; credits: number; score: number; x: number; y: number };
+
+/** Who used an ability, which one, and where it is centred. */
+export interface AbilityUse { enemyId: number; enemy: EnemyType; ability: AbilityKind; x: number; y: number; radius: number }
 
 export type CommandResult = { ok: true } | { ok: false; reason: string };
 
@@ -388,6 +424,10 @@ interface Tower {
   spent: number;
   /** Step index at which it may fire next. */
   readyAt: number;
+  /** Steps left disrupted; it does not acquire targets or fire while above 0. */
+  disrupted: number;
+  /** Steps of the disruption in progress. */
+  disruptedTotal: number;
 }
 
 interface Located {
@@ -408,6 +448,8 @@ interface Enemy {
   /** Step index until which the Frost slow applies. */
   slowUntil: number;
   slowFactor: number;
+  /** Steps since spawn (drives ability timing). */
+  age: number;
 }
 
 
@@ -473,7 +515,7 @@ export function createRun(map: MapData, seed: number): Run {
       grid.insert({ enemy, x: pt.x, y: pt.y });
     }
     for (const t of towers) {
-      if (stepCount < t.readyAt) continue;
+      if (t.disrupted > 0 || stepCount < t.readyAt) continue;
       const stats = t.stats;
       const canHit = (c: Located) => c.enemy.health > 0 && !(stats.groundOnly && ENEMY_STATS[c.enemy.type].flying);
       let target: Located | undefined;
@@ -516,6 +558,38 @@ export function createRun(map: MapData, seed: number): Run {
     }
   }
 
+  /** Ages every enemy one step and fires any ability warnings and hits due this step. */
+  function useAbilities(events: SimEvent[]) {
+    for (const e of enemies) {
+      const ability = ENEMY_STATS[e.type].ability;
+      const age = e.age++;
+      if (!ability || age === 0) continue;
+      const period = Math.round(ability.period * STEP_HZ);
+      const phase = age % period;
+      const use = (): AbilityUse => {
+        const pt = path.pointAt(e.progress);
+        return { enemyId: e.id, enemy: e.type, ability: ability.kind, x: pt.x, y: pt.y, radius: ability.radius };
+      };
+      if (phase === period - Math.round(ability.warning * STEP_HZ)) {
+        events.push({ type: 'disruptWarning', ...use(), seconds: ability.warning });
+      }
+      if (phase !== 0) continue;
+      const at = use();
+      const duration = Math.round(ability.duration * STEP_HZ);
+      const towerIds: number[] = [];
+      for (const t of towers) {
+        if (Math.hypot(t.x - at.x, t.y - at.y) > ability.radius) continue;
+        towerIds.push(t.id);
+        if (duration > t.disrupted) {
+          statsFor(e.wave).towerSecondsDisrupted += (duration - t.disrupted) * STEP_SECONDS;
+          t.disrupted = duration;
+          t.disruptedTotal = duration;
+        }
+      }
+      events.push({ type: 'disrupt', ...at, towerIds });
+    }
+  }
+
   function hit(t: Tower, target: Located, from: Point, events: SimEvent[]) {
     const stats = t.stats;
     const e = target.enemy;
@@ -555,7 +629,7 @@ export function createRun(map: MapData, seed: number): Run {
       const wave = ++state.wave;
       const count = scheduler.schedule(wave, map.waves[wave - 1].groups, stepCount, rng, (e) => ENEMY_STATS[e].groupSize, SWARM_SPACING_STEPS);
       remaining.set(wave, (remaining.get(wave) ?? 0) + count);
-      waveStats.set(wave, { enemies: count, defeats: 0, leaks: 0, livesLost: 0, damage: 0, bounty: 0, score: 0, credits: 0 });
+      waveStats.set(wave, { enemies: count, defeats: 0, leaks: 0, livesLost: 0, damage: 0, bounty: 0, score: 0, credits: 0, towerSecondsDisrupted: 0 });
       return { ok: true };
     },
     build(padIndex, type) {
@@ -566,7 +640,7 @@ export function createRun(map: MapData, seed: number): Run {
       const stats = TOWER_STATS[type];
       if (state.credits < stats.cost) return { ok: false, reason: 'not-enough-credits' };
       state.credits -= stats.cost;
-      const t: Tower = { id: nextTowerId++, type, padIndex, x: pad.x, y: pad.y, tier: 1, specialization: null, stats: towerStats(type, 1), targeting: 'first', spent: stats.cost, readyAt: stepCount };
+      const t: Tower = { id: nextTowerId++, type, padIndex, x: pad.x, y: pad.y, tier: 1, specialization: null, stats: towerStats(type, 1), targeting: 'first', spent: stats.cost, readyAt: stepCount, disrupted: 0, disruptedTotal: 0 };
       towers.push(t);
       padTower[padIndex] = t.id;
       return { ok: true };
@@ -625,7 +699,7 @@ export function createRun(map: MapData, seed: number): Run {
       for (const wave of due.started) events.push({ type: 'waveStarted', wave });
       for (const p of due.spawns) {
         const scaled = scaledEnemy(map, p.wave, p.enemy);
-        const e: Enemy = { id: nextEnemyId++, wave: p.wave, type: p.enemy, progress: 0, health: scaled.health, maxHealth: scaled.health, armor: scaled.armor, slowUntil: 0, slowFactor: 1 };
+        const e: Enemy = { id: nextEnemyId++, wave: p.wave, type: p.enemy, progress: 0, health: scaled.health, maxHealth: scaled.health, armor: scaled.armor, slowUntil: 0, slowFactor: 1, age: 0 };
         enemies.push(e);
         events.push({ type: 'enemySpawned', enemyId: e.id, enemy: e.type, wave: p.wave });
       }
@@ -650,7 +724,11 @@ export function createRun(map: MapData, seed: number): Run {
           enemyGone(e, events);
         }
       }
-      if (state.status === 'playing') fireTowers(events);
+      if (state.status === 'playing') {
+        useAbilities(events);
+        fireTowers(events);
+      }
+      for (const t of towers) if (t.disrupted > 0 && --t.disrupted === 0) t.disruptedTotal = 0;
       stepCount++;
       return events;
     },
@@ -667,6 +745,8 @@ export function createRun(map: MapData, seed: number): Run {
           tier: t.tier, specialization: t.specialization, targeting: t.targeting, range: t.stats.range,
           upgradeCost: upgradeCost(t.type, t.tier),
           sellValue: sellValue(t.spent),
+          disruptedSecondsLeft: t.disrupted * STEP_SECONDS,
+          disruptedSecondsTotal: t.disruptedTotal * STEP_SECONDS,
         })),
         enemies: enemies.map((e) => {
           const pt = path.pointAt(e.progress);

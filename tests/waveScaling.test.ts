@@ -40,7 +40,7 @@ describe('Wave scaling', () => {
   });
 
   // Wave-20 health over wave-1 health per map, as tuned for the balance tests.
-  for (const [name, low, high] of [['Switchback', 6, 9], ['Serpent', 12, 16], ['Spiral', 20, 26]] as const) {
+  for (const [name, low, high] of [['Switchback', 3.5, 5], ['Serpent', 7, 9.5], ['Spiral', 10, 12.5]] as const) {
     it(`${name}: wave 20 enemies have ${low}x to ${high}x the health of wave 1`, () => {
       const map = maps.find((m) => m.name === name)!;
       const run = createRun({ ...testMap(), waveScalingRate: map.waveScalingRate }, 1);

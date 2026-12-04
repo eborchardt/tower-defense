@@ -2,7 +2,7 @@
 import type { SimEvent, TowerType } from '../sim';
 
 export type UiCue = 'click' | 'build' | 'sell' | 'error' | 'waveStart';
-export type Cue = `fire:${TowerType}` | 'hit' | 'defeat' | 'leak' | 'waveCleared' | 'runWon' | 'runLost' | UiCue;
+export type Cue = `fire:${TowerType}` | 'hit' | 'defeat' | 'leak' | 'waveCleared' | 'runWon' | 'runLost' | 'pulse' | 'stomp' | UiCue;
 
 /** Cues for one step's events, deduplicated so a step plays each cue at most once (in first-seen order). */
 export function cuesFor(events: readonly SimEvent[]): Cue[] {
@@ -15,6 +15,9 @@ export function cuesFor(events: readonly SimEvent[]): Cue[] {
       case 'shot':
         add(`fire:${e.tower}`);
         add('hit');
+        break;
+      case 'disrupt':
+        add(e.ability);
         break;
       case 'defeat':
       case 'leak':

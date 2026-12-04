@@ -34,6 +34,8 @@ const VOICES: Record<Exclude<Cue, `fire:${string}`>, Voice[]> = {
     { wave: 'sawtooth', from: 330, to: 300, dur: 0.3, gain: 0.2 },
     { wave: 'sawtooth', from: 260, to: 120, dur: 0.6, gain: 0.2 },
   ],
+  pulse: [{ wave: 'sine', from: 1800, to: 400, dur: 0.22, gain: 0.14, noise: true }],
+  stomp: [{ wave: 'sine', from: 90, to: 35, dur: 0.45, gain: 0.4, noise: true }],
   click: [{ wave: 'square', from: 1000, to: 1000, dur: 0.03, gain: 0.08 }],
   build: [{ wave: 'triangle', from: 300, to: 700, dur: 0.12, gain: 0.2 }],
   sell: [{ wave: 'triangle', from: 700, to: 300, dur: 0.12, gain: 0.2 }],

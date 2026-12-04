@@ -19,6 +19,14 @@ function runUntil(run: Run, done: (e: SimEvent[]) => boolean, max = 60 * 300) {
 const cleared = (events: SimEvent[], wave: number) =>
   events.find((e): e is Extract<SimEvent, { type: 'waveCleared' }> => e.type === 'waveCleared' && e.wave === wave);
 
+describe('Wave summary rows', () => {
+  it('reports tower-seconds disrupted', async () => {
+    const { summaryRows } = await import('../src/game/summary');
+    const rows = summaryRows({ enemies: 2, defeats: 2, leaks: 0, livesLost: 0, damage: 50, bounty: 10, score: 20, credits: 40, towerSecondsDisrupted: 7.5 });
+    expect(rows).toContainEqual(['Tower-seconds disrupted', '7.5']);
+  });
+});
+
 describe('Wave summary', () => {
   it('a wave where every enemy leaks reports the leaks and lives lost', () => {
     const run = createRun(mapWith([grunts(3), grunts(1)]), 1);
@@ -26,7 +34,7 @@ describe('Wave summary', () => {
     const events = runUntil(run, (ev) => ev.some((e) => e.type === 'waveCleared'));
     expect(cleared(events, 1)?.stats).toEqual({
       enemies: 3, defeats: 0, leaks: 3, livesLost: 3, bounty: 0, damage: 0, score: 0,
-      credits: WAVE_CLEAR_BONUS,
+      credits: WAVE_CLEAR_BONUS, towerSecondsDisrupted: 0,
     });
   });
 
@@ -41,7 +49,7 @@ describe('Wave summary', () => {
     expect(cleared(events, 1)?.stats).toEqual({
       enemies: 2, defeats: 2, leaks: 0, livesLost: 0,
       bounty: 2 * g.bounty, score: 2 * g.score, damage,
-      credits: 2 * g.bounty + WAVE_CLEAR_BONUS,
+      credits: 2 * g.bounty + WAVE_CLEAR_BONUS, towerSecondsDisrupted: 0,
     });
     expect(damage).toBeGreaterThanOrEqual(2 * g.health);
     expect(TOWER_STATS.pulse.damage).toBeGreaterThan(0);

@@ -4,7 +4,7 @@ import { createRun } from '../src/sim';
 
 const PATH_HALF_WIDTH = 17;
 const PAD_RADIUS = 22;
-const ENEMIES = ['grunt', 'runner', 'tank', 'swarm', 'flyer', 'boss'];
+const ENEMIES = ['grunt', 'runner', 'tank', 'swarm', 'flyer', 'boss', 'jammer'];
 
 describe('maps', () => {
   it('ships three distinct maps', () => {
@@ -22,7 +22,7 @@ describe('maps', () => {
         }
       });
 
-      it('uses all six enemy types', () => {
+      it('uses all seven enemy types', () => {
         const used = new Set(map.waves.flatMap((w) => w.groups.map((g) => g.enemy)));
         expect([...used].sort()).toEqual([...ENEMIES].sort());
       });

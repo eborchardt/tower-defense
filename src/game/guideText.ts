@@ -2,7 +2,7 @@
 // Pure (no canvas), so it is tested against the real stats of every tower, tier and specialization.
 import {
   ARMOR_WAVES, ENEMY_DESCRIPTIONS, ENEMY_STATS, MAX_TIER, SPECIALIZATIONS, TARGETING_MODES, TOWER_DESCRIPTIONS, towerStats, upgradeCost,
-  type EnemyType, type Specialization, type TargetingMode, type TowerStats, type TowerType,
+  type EnemyAbility, type EnemyType, type Specialization, type TargetingMode, type TowerStats, type TowerType,
 } from '../sim';
 
 /** One row of text: a label, its value, and whether it is a warning (drawn highlighted). */
@@ -18,7 +18,7 @@ export const RANGE_MEDIUM = 200;
 
 export const TOWER_NAMES: Record<TowerType, string> = { pulse: 'Pulse', arc: 'Arc', frost: 'Frost', mortar: 'Mortar', lance: 'Lance' };
 export const ENEMY_NAMES: Record<EnemyType, string> = {
-  grunt: 'Grunt', runner: 'Runner', tank: 'Tank', swarm: 'Swarm', flyer: 'Flyer', boss: 'Boss',
+  grunt: 'Grunt', runner: 'Runner', tank: 'Tank', swarm: 'Swarm', flyer: 'Flyer', boss: 'Boss', jammer: 'Jammer',
 };
 
 const fmt = (n: number) => String(Math.round(n * 100) / 100);
@@ -122,11 +122,17 @@ export interface EnemySummary {
   notes: TextLine[];
 }
 
+/** A disrupting ability in plain words, e.g. "Disrupts towers within 90 px for 2.5 s every 4 s". */
+export function abilityLine(a: EnemyAbility): TextLine {
+  return { label: a.kind === 'stomp' ? 'Stomp' : 'Pulse', value: `Disrupts towers within ${fmt(a.radius)} px for ${fmt(a.duration)} s every ${fmt(a.period)} s` };
+}
+
 export function enemySummary(type: EnemyType): EnemySummary {
   const s = ENEMY_STATS[type];
   const notes: TextLine[] = [];
   if (s.groupSize > 1) notes.push({ label: 'Group', value: `${s.groupSize} at a time` });
   if (s.leakCost > 1) notes.push({ label: 'Leak', value: `Costs ${s.leakCost} lives` });
+  if (s.ability) notes.push(abilityLine(s.ability));
   return {
     name: ENEMY_NAMES[type], description: ENEMY_DESCRIPTIONS[type],
     health: fmt(s.health), speed: fmt(s.speed), armor: fmt(s.armor), flies: s.flying, notes,

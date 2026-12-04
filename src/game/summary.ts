@@ -12,7 +12,10 @@ export interface WaveSummary {
   shownAt: number;
 }
 
-const PANEL = { w: 360, h: 196, y: 64 } as const;
+/** Summary rows: the first row's centre below the panel top, spacing, and padding below the last row's centre. */
+const ROWS = { top: 62, step: 25, bottom: 34 } as const;
+const ROW_COUNT = summaryRows({ enemies: 0, defeats: 0, leaks: 0, livesLost: 0, damage: 0, bounty: 0, score: 0, credits: 0, towerSecondsDisrupted: 0 }).length;
+const PANEL = { w: 380, h: ROWS.top + (ROW_COUNT - 1) * ROWS.step + ROWS.bottom, y: 64 } as const;
 
 /** Mobile view: the panel drawn in UI units at this scale, its top-left at (x, y), centred near the map's top. */
 export interface SummaryFit { scale: number; x: number; y: number }
@@ -47,6 +50,18 @@ export function overSummary(p: Point): boolean {
   return p.x >= x && p.x <= x + PANEL.w && p.y >= PANEL.y && p.y <= PANEL.y + PANEL.h;
 }
 
+/** The label/value rows of a wave summary, in display order. */
+export function summaryRows(st: WaveStats): Array<[string, string]> {
+  return [
+    ['Defeated', `${st.defeats} / ${st.enemies}`],
+    ['Leaked', st.leaks ? `${st.leaks} (−${st.livesLost} lives)` : '0'],
+    ['Damage dealt', `${st.damage}`],
+    ['Tower-seconds disrupted', `${Math.round(st.towerSecondsDisrupted * 10) / 10}`],
+    ['Credits earned', `+${st.credits}`],
+    ['Score', `+${st.score}`],
+  ];
+}
+
 export function drawSummary(ctx: CanvasRenderingContext2D, s: WaveSummary, now: number): void {
   const x = panelX();
   const left = Math.max(0, 1 - (now - s.shownAt) / (SUMMARY_SECONDS * 1000));
@@ -67,16 +82,10 @@ export function drawSummary(ctx: CanvasRenderingContext2D, s: WaveSummary, now: 
   ctx.fillText(`Wave ${s.wave} cleared`, x + PANEL.w / 2, PANEL.y + 28);
 
   const st = s.stats;
-  const rows: Array<[string, string]> = [
-    ['Defeated', `${st.defeats} / ${st.enemies}`],
-    ['Leaked', st.leaks ? `${st.leaks} (−${st.livesLost} lives)` : '0'],
-    ['Damage dealt', `${st.damage}`],
-    ['Credits earned', `+${st.credits}`],
-    ['Score', `+${st.score}`],
-  ];
+  const rows = summaryRows(st);
   ctx.font = '500 17px Inter, system-ui, sans-serif';
   rows.forEach(([label, value], i) => {
-    const y = PANEL.y + 62 + i * 25;
+    const y = PANEL.y + ROWS.top + i * ROWS.step;
     ctx.textAlign = 'left';
     ctx.fillStyle = '#94a3b8';
     ctx.fillText(label, x + 28, y);

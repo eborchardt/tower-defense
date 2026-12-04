@@ -101,9 +101,21 @@ describe('enemySummary', () => {
       expect(num(e.speed)).toBe(s.speed);
       expect(num(e.armor)).toBe(s.armor);
       expect(e.flies).toBe(s.flying);
-      expect(e.notes.some((l) => l.value.includes(String(s.groupSize)))).toBe(s.groupSize > 1);
-      expect(e.notes.some((l) => l.value.includes(String(s.leakCost)))).toBe(s.leakCost > 1);
+      expect(e.notes.some((l) => l.label === 'Group' && l.value.includes(String(s.groupSize)))).toBe(s.groupSize > 1);
+      expect(e.notes.some((l) => l.label === 'Leak' && l.value.includes(String(s.leakCost)))).toBe(s.leakCost > 1);
     });
+});
+
+describe('enemy abilities', () => {
+  it('Jammer reads its pulse in plain words', () => {
+    expect(enemySummary('jammer').notes).toContainEqual({ label: 'Pulse', value: 'Disrupts towers within 90 px for 2.5 s every 4 s' });
+  });
+  it('Boss reads its stomp', () => {
+    expect(enemySummary('boss').notes).toContainEqual({ label: 'Stomp', value: 'Disrupts towers within 130 px for 3 s every 6 s' });
+  });
+  it('enemies without an ability have no ability line', () => {
+    expect(enemySummary('grunt').notes.some((l) => l.label === 'Pulse' || l.label === 'Stomp')).toBe(false);
+  });
 });
 
 describe('DPS', () => {
