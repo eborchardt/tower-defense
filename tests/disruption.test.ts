@@ -26,7 +26,7 @@ function play(run: Run, n: number, log: Logged[] = []): Logged[] {
 const ofType = <T extends SimEvent['type']>(log: Logged[], type: T) =>
   log.filter((l) => l.event.type === type) as { step: number; event: Extract<SimEvent, { type: T }> }[];
 
-/** Starts the wave and plays until the first pulseWarning, then builds the towers (so they cannot shoot early). */
+/** Starts the wave and plays until the first disruptWarning, then builds the towers (so they cannot shoot early). */
 function untilWarning(map: MapData, seed: number, towers: TowerType[]): { run: Run; log: Logged[] } {
   const run = createRun(map, seed);
   run.startWave();
