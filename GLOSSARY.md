@@ -57,6 +57,10 @@ The five tower types: cheap single target, chain lightning, area slow, splash (c
 The tower the player has clicked or reached with Tab; U, S and T act on it, and the bottom-right panel shows it.
 _Avoid_: Active tower, focused tower
 
+**Disrupted**:
+A tower that has been temporarily stopped from attacking by a Jammer's pulse or a Boss's stomp; towers are never damaged or destroyed.
+_Avoid_: Stunned, disabled, damaged, destroyed
+
 **Range**:
 The radius around a tower within which it can attack.
 
@@ -71,6 +75,10 @@ Ground enemy types: fast, standard, armored, and small groups.
 
 **Flyer**:
 An enemy that follows the path like any other but that Mortar cannot hit.
+
+**Jammer**:
+A ground enemy that periodically sends out a pulse that disrupts nearby towers.
+_Avoid_: EMP, disabler, saboteur
 
 **Boss**:
 The single strong enemy that ends every tenth wave.
